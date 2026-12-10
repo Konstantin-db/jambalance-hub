@@ -752,11 +752,7 @@
     .moduleGrid {
       display: grid;
 
-      grid-template-columns:
-        repeat(
-          auto-fit,
-          minmax(250px, 1fr)
-        );
+      grid-template-columns: repeat(3, minmax(0, 1fr));
 
       gap: 11px;
     }
@@ -1086,7 +1082,7 @@
       }
     }
 
-    @media (max-width: 650px) {
+    @media (max-width: 950px) {\n      .moduleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n    }\n\n    @media (max-width: 650px) {
       .appShell {
         padding: 9px;
       }
@@ -1622,45 +1618,7 @@
 
           </a>
 
-<a
-            class="moduleCard"
-            href="./tools/planner.html"
-          >
 
-            <div class="moduleTop">
-
-              <div class="moduleIcon">
-                П
-              </div>
-
-              <span class="moduleTag crm">
-                CRM
-              </span>
-
-            </div>
-
-            <h3 class="moduleTitle">
-              Планировщик
-            </h3>
-
-            <p class="moduleDescription">
-              Потенциальные клиенты, следующие контакты,
-              ответственные сотрудники, файлы и напоминания.
-            </p>
-
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
-
-          </a>
 
 <a
             class="moduleCard"
