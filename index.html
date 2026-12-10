@@ -1082,7 +1082,11 @@
       }
     }
 
-    @media (max-width: 950px) {\n      .moduleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n    }\n\n    @media (max-width: 650px) {
+    @media (max-width: 950px) {
+      .moduleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 650px) {
       .appShell {
         padding: 9px;
       }
@@ -1136,7 +1140,27 @@
         min-height: 155px;
       }
     }
-  </style>
+  /* Workstation navigation */
+.topbar{background:linear-gradient(110deg,#222e48,#172237 65%,#26334b);border-color:#25354d;border-top:3px solid #f99303}
+.topbar .brandTitle{color:white;font-size:clamp(18px,2vw,23px)}
+.brandLogo{background:#fff6e6;padding:5px}
+.internalSection{background:transparent;border:0;box-shadow:none;padding:5px 0}
+.internalSection .sectionHeader{margin:0 0 14px;align-items:center;gap:16px}
+.internalSection .sectionHeader::after{content:"";height:1px;background:#cfd7e3;flex:1}
+.internalSection .sectionTitle{font-size:21px;letter-spacing:-.025em}
+.moduleGrid{gap:14px}.moduleCard{--ink:#945008;--wash:#ffedcf;--edge:#df9f4c;padding:18px 20px;min-height:153px;background:linear-gradient(120deg,white 42%,var(--wash) 165%);box-shadow:0 3px 12px #18294009;border-radius:16px}
+.moduleCard[data-module=tasks]{--ink:#305c96;--wash:#e0ecff;--edge:#82a7da}
+.moduleCard[data-module=clients]{--ink:#146c62;--wash:#d9f3ec;--edge:#70b7aa}
+.moduleCard[data-module=intro]{--ink:#9d4950;--wash:#ffe8e7;--edge:#dc969b}
+.moduleCard[data-module=journal]{--ink:#694691;--wash:#eee5fa;--edge:#ae96cd}
+.moduleCard[data-module=acts]{--ink:#456745;--wash:#e4efdf;--edge:#9bb58f}
+.moduleIcon{background:var(--wash);color:var(--ink);width:43px;height:43px}.moduleIcon svg{width:25px;height:25px}
+.moduleTitle{font-size:clamp(16px,1.5vw,20px);font-weight:800;letter-spacing:-.025em}.moduleDescription{font-size:13px;color:#526176}
+.moduleArrow{font-size:18px;line-height:1;color:var(--ink);border:1px solid var(--edge);border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+a.moduleCard:hover,a.moduleCard:focus-visible{border-color:var(--edge);background:linear-gradient(120deg,white,var(--wash));box-shadow:0 6px 18px #18294014}
+a.moduleCard:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){a.moduleCard,a.moduleCard .moduleArrow{transition:none;transform:none}}
+</style>
 </head>
 
 <body>
@@ -1399,60 +1423,22 @@
         aria-labelledby="internalTitle"
       >
 
-        <header class="sectionHeader">
-
-          <div class="sectionHeadingWrap">
-
-            <div
-              class="sectionIcon"
-              aria-hidden="true"
-            >
-              ⚙
-            </div>
-
-            <div>
-
-              <h2
-                class="sectionTitle"
-                id="internalTitle"
-              >
-                Внутренние инструменты
-              </h2>
-
-              <p class="sectionDescription">
-                Рабочие журналы, реестры, CRM-инструменты
-                и сервисы для организации нашей работы.
-              </p>
-
-            </div>
-
-          </div>
-
-
-          <div class="sectionBadge">
-            Для сотрудников
-          </div>
-
-        </header>
+        <header class="sectionHeader"><h2 class="sectionTitle" id="internalTitle">Рабочие модули</h2></header>
 
 
         <div class="moduleGrid">
 
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="contract"
             href="./tools/DB_dogovornoi-centr.html"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">
-                Д
-              </div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h5"/></svg></div>
 
-              <span class="moduleTag">
-                Реестр
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
@@ -1460,39 +1446,22 @@
               Договорной центр
             </h3>
 
-            <p class="moduleDescription">
-              Работа с договорами, документами
-              и договорными процессами.
-            </p>
+            <p class="moduleDescription">Договоры, допсоглашения и журнал документов.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="tasks"
             href="./tools/task-manager.html"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">
-                ЗД
-              </div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M9 5h11 M9 12h11 M9 19h11 M2 5l1.5 1.5L6 3 M2 12l1.5 1.5L6 10 M2 19l1.5 1.5L6 17"/></svg></div>
 
-              <span class="moduleTag">
-                Задачи
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
@@ -1500,39 +1469,22 @@
               Задачник
             </h3>
 
-            <p class="moduleDescription">
-              Календарь рабочих задач, напоминаний и повторяющихся событий
-              с назначением ответственных сотрудников.
-            </p>
+            <p class="moduleDescription">Сроки, напоминания и задачи сотрудников.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="clients"
             href="./tools/clients.html"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">
-                КЛ
-              </div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18v14H3z M7 4v4 M17 4v4 M6 16q2-4 5 0 M7 11a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M14 11h4 M14 15h4"/></svg></div>
 
-              <span class="moduleTag">
-                Клиенты
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
@@ -1540,75 +1492,45 @@
               Клиенты
             </h3>
 
-            <p class="moduleDescription">
-              Клиентская база с реквизитами, контактами,
-              отчётностью, обслуживанием, ЭЦП
-              и защищёнными доступами.
-            </p>
+            <p class="moduleDescription">Карточки клиентов, реквизиты и сроки обслуживания.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="intro"
             href="./tools/introductions.html"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">З</div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h15v10H9l-5 4v-4H3z M9 18h5l5 3v-3h2V9 M7 8h7"/></svg></div>
 
-              <span class="moduleTag">
-                Клиенты
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
             <h3 class="moduleTitle">Знакомство с клиентом</h3>
 
-            <p class="moduleDescription">Первичные разговоры, договорённости и повторные контакты.</p>
+            <p class="moduleDescription">Первый звонок, запрос клиента и следующий контакт.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
 
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="journal"
             href="./tools/DB_razovie-uslugi.html"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">
-                Ж
-              </div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M5 3h14v18H5z M3 7h4 M3 12h4 M3 17h4 M10 8h6 M10 12h6 M10 16h4"/></svg></div>
 
-              <span class="moduleTag">
-                Журнал
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
@@ -1616,40 +1538,23 @@
               Журнал разовых работ
             </h3>
 
-            <p class="moduleDescription">
-              Учёт разовых услуг, выполненных работ
-              и связанных с ними данных.
-            </p>
+            <p class="moduleDescription">Выполненные работы, ответственные и суммы.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
 <a
-            class="moduleCard"
+            class="moduleCard" data-module="acts"
             href="./tools/ks-generator.html"
             aria-label="Открыть генератор КС-2 и КС-3"
           >
 
             <div class="moduleTop">
 
-              <div class="moduleIcon">
-                КС
-              </div>
+              <div class="moduleIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3h13v15H7z M4 6v15h13 M10 8h7 M10 11h7 M10 14h7 M13 8v6"/></svg></div>
 
-              <span class="moduleTag">
-                Акты
-              </span>
+              <span class="moduleArrow" aria-hidden="true">↗</span>
 
             </div>
 
@@ -1657,22 +1562,9 @@
               Генератор КС-2 и КС-3
             </h3>
 
-            <p class="moduleDescription">
-              Формирование документов КС-2 и КС-3
-              на основании исходных данных по выполненным работам.
-            </p>
+            <p class="moduleDescription">Подготовка КС-2 и КС-3 по выполненным работам.</p>
 
-            <div class="moduleFooter">
-
-              <span class="moduleOpen">
-                Открыть
-              </span>
-
-              <span class="moduleArrow">
-                →
-              </span>
-
-            </div>
+            
 
           </a>
 
