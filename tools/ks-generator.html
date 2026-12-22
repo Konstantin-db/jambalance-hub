@@ -2048,7 +2048,7 @@
 
             <div class="rows-add">
               <button type="button" class="btn btn-secondary btn-sm" id="open-work-paste">Вставить из Excel</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="open-work-file">Загрузить Excel / Word</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="open-work-file">Загрузить Excel / Word / PDF</button>
 
               <button
                 class="btn btn-ghost btn-sm"
@@ -3451,10 +3451,10 @@
   <p>Скопируйте ячейки в Excel и вставьте сюда (Ctrl+V). Обычный порядок: наименование, ед., количество, цена за единицу. Если порядок другой, выберите назначение столбцов над таблицей.</p>
   <textarea class="input" autofocus aria-label="Данные из Excel" placeholder="Вставьте скопированные строки сюда"></textarea>
   <section id="works-panel" hidden>
-    <p>Excel (.xlsx, .xls, .xlsm) или Word (.docx). Файл обрабатывается в браузере.</p>
-    <input type="file" id="works-file" accept=".xls,.xlsx,.xlsm,.docx" style="max-width:100%">
+    <p>Excel (.xlsx, .xls, .xlsm) Word (.docx) или PDF с текстом. Файл обрабатывается в браузере.</p>
+    <input type="file" id="works-file" accept=".xls,.xlsx,.xlsm,.docx,.pdf" style="max-width:100%">
     <section id="contract-meta" hidden></section>
-    <p><select hidden style="width:100%" id="works-source" aria-label="Лист Excel или таблица Word"></select></p>
+    <p><select hidden style="width:100%" id="works-source" aria-label="Лист, таблица или страница PDF"></select></p>
     <p id="works-note"></p>
   </section>
   <p><label><input type="checkbox"> <span id="header-name">Первая строка — заголовки</span></label></p>
@@ -3563,10 +3563,11 @@
     const patronymic=parts.findIndex(s=>/(?:вич|ьич|ична|вна|вича|ьича|вны|ичны)$/iu.test(s));
     const initials=raw.includes('.');
     const gen=parts.findIndex(s=>/(?:вича|ьича|вны|ичны)$/iu.test(s));
-    if(gen<0 && !(initials && fromFace && job!==role.toLowerCase()))
+    const pair=fromFace && parts.length===2 && !initials && /(?:яна|ова|ева|ёва|ина|ского|цкого)$/iu.test(parts[0]) && /(?:ена|ана|ра|ла|ея|ия|има|ила|ира|ега|аса|иса|та)$/iu.test(parts[1]) && job!==role.toLowerCase() && !/^(?:анна|марина|ирина|елена|татьяна|екатерина|мария|ольга|алина|оксана|светлана|наталия|дарья|софия)$/iu.test(parts[1]);
+    if(gen<0 && !pair && !(initials && fromFace && job!==role.toLowerCase()))
       return finish(raw,fromFace && patronymic<0);
     const feminine=gen>=0 && /ы$/iu.test(parts[gen]);
-    let review=false;
+    let review=pair;
     const change=(word,fn)=>{
       const result=fn(word.toLowerCase());
       return word===word.toUpperCase()?result.toUpperCase():title(result);
@@ -3586,8 +3587,8 @@
       review=true;return s;
     })).join('-');
     if(initials && gen<0)return finish(raw.replace(/[А-ЯЁа-яё-]{2,}/u,surname),true);
-    if(parts.length!==3 || ![1,2].includes(gen))return finish(raw,true);
-    const first=gen-1,last=gen===1?2:0;
+    if(!pair && (parts.length!==3 || ![1,2].includes(gen)))return finish(raw,true);
+    const first=pair?1:gen-1,last=gen===1?2:0;
     const special={даниила:'даниил',георгия:'георгий',андрея:'андрей',павла:'павел',льва:'лев',петра:'пётр',ильи:'илья',никиты:'никита',кузьмы:'кузьма',луки:'лука',любови:'любовь',любви:'любовь',игоря:'игорь',лазаря:'лазарь',якова:'яков',марии:'мария',лилии:'лилия',натальи:'наталья',дарьи:'дарья',софьи:'софья',татьяны:'татьяна'};
     parts[first]=change(parts[first],s=>{
       if(special[lower(s)])return special[lower(s)];
@@ -3602,7 +3603,7 @@
       }
       review=true;return s;
     });
-    parts[gen]=parts[gen].slice(0,-1)+(feminine?(/Ы$/.test(parts[gen])?'А':'а'):'');
+    if(!pair)parts[gen]=parts[gen].slice(0,-1)+(feminine?(/Ы$/.test(parts[gen])?'А':'а'):'');
     parts[last]=surname(parts[last]);
     return finish(parts.join(' '),review);
   }
@@ -3617,7 +3618,7 @@
       ||take(/\d{20}\s+в\s+([^\n;]+?)(?=\s+(?:БИК|к\/с)|[;\n]|$)/iu)
       ||take(/(?:^|\n)([^\n;]*(?:банк|банка|Сбербанк)[^\n;]*)(?:\n|$)/iu);
     const position=/заместител[ья] (?:генерального )?директора|главн(?:ый|ого) бухгалтер[а]?|(?:финансов(?:ый|ого) |генеральн(?:ый|ого)\s+|исполнительн(?:ый|ого)\s+|коммерческ(?:ий|ого)\s+|техническ(?:ий|ого)\s+)?директор[а]?|индивидуальн(?:ый|ого) предпринимател[ья]|управляющ(?:ий|ая|его|ей)|представител[ья]|руководител[ья]|председател[ья](?: правления)?|главн(?:ый|ого) инженер[а]?/iu;
-    const fio=/(?:[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?|[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?)/u;
+    const fio=/(?:[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?|[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?|[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+(?![а-яё.]|\s+[А-ЯЁ]\.))/u;
     const face=intro.match(/в лице\s+([^,;]{1,150})/iu)?.[1]||'';
     const sign=block.replace(/(?:индивидуальный предприниматель|общество с ограниченной ответственностью)\s*[«"][^\n]+/giu,'');
     const pos=sign.match(position)||face.match(position);
@@ -3820,6 +3821,121 @@
     for(const e of updates)e.current.value=e.value;
     return true;
   }
+
+  // PDF stores text fragments at coordinates, not Word rows and cells.
+  function pdfLines(items,viewport,lib){
+    const words=[];
+    for(const item of items){
+      if(!item.str?.trim())continue;
+      const t=lib.Util.transform(viewport.transform,item.transform);
+      const h=Math.max(4,Math.hypot(t[2],t[3]));
+      for(const m of item.str.matchAll(/\S+(?: [^\s]+)*/gu)){
+        const step=item.width/item.str.length;
+        words.push({text:m[0],x:t[4]+step*m.index,end:t[4]+step*(m.index+m[0].length),y:t[5],h});
+      }
+    }
+    const lines=[];
+    for(const w of words.sort((a,b)=>a.y-b.y)){
+      let row=lines.at(-1);
+      if(!row||w.y-row[0].y>Math.max(2,w.h*.32))lines.push(row=[]);
+      row.push(w);
+    }
+    return lines.map(row=>{
+      const cells=[];
+      for(const w of row.sort((a,b)=>a.x-b.x)){
+        const prev=cells.at(-1);
+        if(prev && w.x-prev.end<Math.max(3,w.h*.57)){
+          prev.text+=(w.x-prev.end>w.h*.1?' ':'')+w.text;
+          prev.end=Math.max(prev.end,w.end);
+        }else cells.push({...w});
+      }
+      return cells;
+    });
+  }
+
+  function pdfWork(lines,heading,page){
+    const rows=[],numbers=[];
+    const centers=heading.map(c=>(c.x+c.end)/2);
+    const fields=heading.map(c=>column(c.text));
+    const qty=fields.indexOf('qty'),price=fields.indexOf('price'),name=fields.indexOf('name');
+    const add=(row,n)=>{rows.push(row);numbers.push(page+' · '+n)};
+    add(heading.map(c=>c.text),1);
+    let stopped=false;
+    for(const [i,line] of lines.entries()){
+      const row=heading.map(()=>'');
+      for(const c of line){
+        const mid=(c.x+c.end)/2;
+        let k=0;
+        for(let j=1;j<centers.length;j++)if(Math.abs(mid-centers[j])<Math.abs(mid-centers[k]))k=j;
+        if(name>=0 && c.x<=heading[name].end && c.end>=heading[name].x && !/^\d+[.)]?$/.test(c.text))k=name;
+        row[k]=(row[k]+' '+c.text).trim();
+      }
+      if(/^(итого|всего|ндс|сумма ндс|подрядчик|заказчик|подписи)(?:\s|:|$)/iu.test(line[0].text))stopped=true;
+      if(stopped)continue;
+      if(rows.length>1 && row[name] && row.filter(Boolean).length===1 && rows.at(-1)[name] &&
+          line[0].y-lines[i-1][0].y<line[0].h*1.6){
+        rows.at(-1)[name]+=' '+row[name];continue;
+      }
+      if(rows.length===1 && !row[qty] && !row[price] && !row[name])continue;
+      add(row,i+2);
+    }
+    return {rows,numbers};
+  }
+
+  async function pdfTables(bytes,token){
+    const lib=await import('./pdfjs/pdf.min.mjs').catch(()=>{throw Error('PDF: не удалось загрузить модуль чтения. Обновите страницу и повторите попытку.')});
+    lib.GlobalWorkerOptions.workerSrc=new URL('./pdfjs/pdf.worker.min.mjs',document.baseURI).href;
+    const task=lib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,disableFontFace:true,useSystemFonts:true});
+    const text=[],parties=[],choices=[],detected=[],empty=[];
+    let previous=null;
+    try{
+      const pdf=await task.promise;
+      for(let n=1;n<=pdf.numPages;n++){
+        if(token!==generation)return [];
+        note.textContent='Читаю PDF: '+n+' из '+pdf.numPages;
+        const page=await pdf.getPage(n);
+        const view=page.getViewport({scale:1});
+        const lines=pdfLines((await page.getTextContent()).items,view,lib);
+        page.cleanup();
+        if(!lines.length){empty.push(n);previous=null;continue}
+        const flat=lines.map(line=>line.map(c=>c.text));
+        text.push(...flat.map(row=>row.join(' ')));
+        const role=/^(?:[«"])?(?:заказчик|генподрядчик|подрядчик|субподрядчик|исполнитель)(?:[»":\s]|$)/iu;
+        for(const [i,line] of lines.entries()){
+          const sides=line.filter(c=>role.test(c.text));
+          if(sides.length!==2)continue;
+          const split=(sides[0].end+sides[1].x)/2;
+          parties.push(lines.slice(i,i+24).map(cells=>[cells.filter(c=>c.x<split),cells.filter(c=>c.x>=split)].map(group=>group.map(c=>c.text).join(' '))));
+        }
+        const heads=flat.flatMap((row,i)=>{
+          const keys=row.map(column);
+          return keys.includes('name')&&keys.includes('qty')&&keys.includes('price')?[i]:[];
+        });
+        if(!heads.length && previous && lines.some(r=>r.length>=4 && r.filter(c=>Number.isFinite(number(c.text))).length>=2))heads.push(-1);
+        const last=previous;
+        previous=null;
+        heads.forEach((start,i)=>{
+          const heading=start<0?last:lines[start];
+          const table=pdfWork(lines.slice(start+1,heads[i+1]),heading,n);
+          if(table.rows.length<2)return;
+          previous=heading;
+          detected.push(table);
+          choices.push({label:'Стр. '+n+' · работы '+(i+1)+' — '+table.rows[1].join(' ').slice(0,65),read:()=>table});
+        });
+        choices.push({label:'Стр. '+n+' · все строки — '+flat[0].join(' ').slice(0,70),read:()=>({rows:flat,numbers:flat.map((_,i)=>i+1)})});
+      }
+      if(!text.length)throw Error('PDF без текстового слоя. Сначала распознайте скан и сохраните PDF с текстом.');
+      if(detected.length>1 && detected.every(t=>t.rows[0].map(column).join()===detected[0].rows[0].map(column).join())){
+        const all={rows:detected.flatMap((t,i)=>t.rows.slice(i?1:0)),numbers:detected.flatMap((t,i)=>t.numbers.slice(i?1:0))};
+        choices.unshift({label:'Все найденные таблицы работ ('+detected.length+')',read:()=>all});
+      }
+      choices.sort((a,b)=>Number(a.label.includes('· все строки'))-Number(b.label.includes('· все строки')));
+      choices.contract=extractContract(text,parties);
+      choices.warning='PDF: проверьте строки и суммы по оригиналу.'+(empty.length?' Без текста: стр. '+empty.join(', ')+'.':'');
+      return choices;
+    }finally{await task.destroy()}
+  }
+
   async function wordTables(bytes){
     const zip=await JSZip.loadAsync(bytes);
     const part=zip.file('word/document.xml');
@@ -3856,7 +3972,7 @@
       const start=table.rows.findIndex(row=>row.some(v=>column(v)==='name') && row.some(v=>['qty','price','unit'].includes(column(v))));
       active=table;
       active.start=Math.max(0,start);
-      note.textContent=(start>0?'Начало таблицы: строка '+table.numbers[start]+'. ':'')+'Выберите столбцы и снимите галочки с лишних строк. Проверьте цены и сумму без НДС.';
+      note.textContent=(tables.warning?tables.warning+' ':'')+(start>0?'Начало таблицы: строка '+table.numbers[start]+'. ':'')+'Выберите столбцы и снимите галочки с лишних строк. Проверьте цены и сумму без НДС.';
       refresh(true);
     }catch(e){clearTable();note.textContent=e.message}
   };
@@ -3867,10 +3983,11 @@
     showContract(null);clearTable();tables=[];source.replaceChildren();source.hidden=true;
     note.textContent='Читаю файл…';
     try{
-      if(!/\.(xlsx|xls|xlsm|docx)$/i.test(f.name))throw Error('Выберите Excel или сохраните документ Word в формате .docx.');
+      if(!/\.(xlsx|xls|xlsm|docx|pdf)$/i.test(f.name))throw Error('Выберите Excel, Word (.docx) или PDF.');
       const bytes=await f.arrayBuffer();
       let choices;
       if(/\.docx$/i.test(f.name))choices=await wordTables(bytes);
+      else if(/\.pdf$/i.test(f.name))choices=await pdfTables(bytes,token);
       else{
         const book=XLSX.read(bytes,{type:'array',cellHTML:false,sheetStubs:true});
         choices=book.SheetNames.map(name=>({label:'Лист: '+name,read:()=>excelTable(book.Sheets[name])}));
@@ -3882,7 +3999,7 @@
       choices.forEach((t,i)=>source.add(new Option(t.label,String(i))));
       source.hidden=false;source.selectedIndex=0;source.onchange();
     }catch(e){
-      if(token===generation)note.textContent=/^(Выберите|Таблиц|В файле)/.test(e.message)?e.message:'Не удалось прочитать файл. Проверьте формат и защиту паролем.';
+      if(token===generation)note.textContent=e.name==='PasswordException'?'PDF защищён паролем. Загрузите копию без пароля.':/^(PDF|Выберите|Таблиц|В файле)/.test(e.message)?e.message:'Не удалось прочитать файл. Проверьте формат и защиту паролем.';
     }
   };
   function openImport(fromFile){
