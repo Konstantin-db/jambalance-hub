@@ -3544,6 +3544,68 @@
 
   const partyLabels={name:'Наименование',inn:'ИНН',kpp:'КПП',ogrn:'ОГРН / ОГРНИП',okpo:'ОКПО',addr:'Юридический адрес',bossPos:'Должность подписанта',bossName:'ФИО подписанта',phone:'Телефон',email:'Электронная почта',bank:'Банк',bik:'БИК',rs:'Расчётный счёт',ks:'Корреспондентский счёт'};
 
+
+  // Именительный падеж — только для полей подписанта, не для реквизитов организации.
+  function signerCase(raw,role,fromFace){
+    const original={bossName:raw,bossPos:role};
+    const lower=s=>s.toLowerCase().replace(/ё/g,'е');
+    const title=s=>s.charAt(0).toUpperCase()+s.slice(1);
+    const job=role.toLowerCase()
+      .replace(/^заместителя(?=\s|$)/,'заместитель')
+      .replace(/^(генеральн|исполнительн|индивидуальн|главн|финансов|управляющ|коммерческ|техническ)(ого|его|ей)(?=\s)/,(_,stem)=>stem+(/ск$|щ$/.test(stem)?'ий':'ый'))
+      .replace(/^(?!заместитель )(.+ |)(директор|инженер|бухгалтер|начальник)а(?= |$)/,'$1$2')
+      .replace(/^(индивидуальный |)(предпринимател|представител|руководител|председател)я(?= |$)/,'$1$2ь')
+      .replace(/^управляющего$/,'управляющий').replace(/^управляющей$/,'управляющая');
+    const bossPos=job===role.toLowerCase()?role:title(job);
+    const finish=(bossName,review=false)=>({bossName,bossPos,original,review});
+    if(!raw)return finish('');
+    const parts=raw.trim().split(/\s+/);
+    const patronymic=parts.findIndex(s=>/(?:вич|ьич|ична|вна|вича|ьича|вны|ичны)$/iu.test(s));
+    const initials=raw.includes('.');
+    const gen=parts.findIndex(s=>/(?:вича|ьича|вны|ичны)$/iu.test(s));
+    if(gen<0 && !(initials && fromFace && job!==role.toLowerCase()))
+      return finish(raw,fromFace && patronymic<0);
+    const feminine=gen>=0 && /ы$/iu.test(parts[gen]);
+    let review=false;
+    const change=(word,fn)=>{
+      const result=fn(word.toLowerCase());
+      return word===word.toUpperCase()?result.toUpperCase():title(result);
+    };
+    const surname=word=>word.split('-').map(w=>change(w,s=>{
+      if(/(?:енко|ко|их|ых|дзе|швили|уа|янц|ян|и|о|у|е|э|ю)$/u.test(s))return s;
+      if(feminine || (initials && /(?:овой|евой|иной|ской|цкой)$/.test(s))){
+        if(/(?:ской|цкой)$/.test(s))return s.slice(0,-2)+'ая';
+        if(/(?:овой|евой|ёвой|иной|ыной)$/.test(s))return s.slice(0,-2)+'а';
+        if(/(?:ой|ей)$/.test(s)){review=true;return s.slice(0,-2)+'ая'}
+        review=true;return s;
+      }
+      if(/(?:ского|цкого)$/.test(s))return s.slice(0,-3)+'ий';
+      if(/ого$/.test(s)){review=true;return s.slice(0,-3)+'ый'}
+      if(/(?:ова|ева|ёва|ина|ына|яна|енца|ича|ука|юка|чука)$/.test(s))return s.slice(0,-1);
+      if(/[бвгджзклмнпрстфхцчшщ]а$/.test(s)){review=true;return s.slice(0,-1)}
+      review=true;return s;
+    })).join('-');
+    if(initials && gen<0)return finish(raw.replace(/[А-ЯЁа-яё-]{2,}/u,surname),true);
+    if(parts.length!==3 || ![1,2].includes(gen))return finish(raw,true);
+    const first=gen-1,last=gen===1?2:0;
+    const special={даниила:'даниил',георгия:'георгий',андрея:'андрей',павла:'павел',льва:'лев',петра:'пётр',ильи:'илья',никиты:'никита',кузьмы:'кузьма',луки:'лука',любови:'любовь',любви:'любовь',игоря:'игорь',лазаря:'лазарь',якова:'яков',марии:'мария',лилии:'лилия',натальи:'наталья',дарьи:'дарья',софьи:'софья',татьяны:'татьяна'};
+    parts[first]=change(parts[first],s=>{
+      if(special[lower(s)])return special[lower(s)];
+      if(feminine){
+        if(/ии$/.test(s))return s.slice(0,-1)+'я';
+        if(/ьи$/.test(s))return s.slice(0,-1)+'я';
+        if(/ы$|[гкхжчшщ]и$/.test(s))return s.slice(0,-1)+'а';
+        if(/и$/.test(s)){review=true;return s.slice(0,-1)+'я'}
+      }else{
+        if(/а$/.test(s))return s.slice(0,-1);
+        if(/[иеа]я$/.test(s))return s.slice(0,-1)+'й';
+      }
+      review=true;return s;
+    });
+    parts[gen]=parts[gen].slice(0,-1)+(feminine?(/Ы$/.test(parts[gen])?'А':'а'):'');
+    parts[last]=surname(parts[last]);
+    return finish(parts.join(' '),review);
+  }
   function readParty(block,name,inn,intro){
     const take=re=>block.match(re)?.[1]?.trim().replace(/[,;]+$/,'')||'';
     const digits=re=>take(re).replace(/\D/g,'');
@@ -3554,8 +3616,8 @@
     const bank=take(/(?:^|\n|;)\s*(?:наименование банка|банк(?: получателя)?)\s*[:–-]?\s+([^\n;]+?)(?=\s+(?:БИК|к\/с|р\/с)|[;\n]|$)/imu)
       ||take(/\d{20}\s+в\s+([^\n;]+?)(?=\s+(?:БИК|к\/с)|[;\n]|$)/iu)
       ||take(/(?:^|\n)([^\n;]*(?:банк|банка|Сбербанк)[^\n;]*)(?:\n|$)/iu);
-    const position=/(?:генеральн(?:ый|ого)\s+|исполнительн(?:ый|ого)\s+|коммерческ(?:ий|ого)\s+|техническ(?:ий|ого)\s+)?директор[а]?|индивидуальн(?:ый|ого) предпринимател[ья]|управляющ(?:ий|его)|представител[ья]|руководител[ья]|председател[ья](?: правления)?|главн(?:ый|ого) инженер[а]?/iu;
-    const fio=/(?:[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+|[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё-]+)/u;
+    const position=/заместител[ья] (?:генерального )?директора|главн(?:ый|ого) бухгалтер[а]?|(?:финансов(?:ый|ого) |генеральн(?:ый|ого)\s+|исполнительн(?:ый|ого)\s+|коммерческ(?:ий|ого)\s+|техническ(?:ий|ого)\s+)?директор[а]?|индивидуальн(?:ый|ого) предпринимател[ья]|управляющ(?:ий|ая|его|ей)|представител[ья]|руководител[ья]|председател[ья](?: правления)?|главн(?:ый|ого) инженер[а]?/iu;
+    const fio=/(?:[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?|[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?)/u;
     const face=intro.match(/в лице\s+([^,;]{1,150})/iu)?.[1]||'';
     const sign=block.replace(/(?:индивидуальный предприниматель|общество с ограниченной ответственностью)\s*[«"][^\n]+/giu,'');
     const pos=sign.match(position)||face.match(position);
@@ -3566,7 +3628,7 @@
     const bossName=take(/(?:Ф\.?И\.?О\.?|подписант)\s*:\s*([^\n;]+)/iu)
       ||tail.match(fio)?.[0]||sign.split('\n').filter(s=>/___|^\s*\/|^\s*[А-ЯЁ]\./u.test(s)).join(' ').match(fio)?.[0]
       ||face.replace(position,'').match(fio)?.[0]||(ip?name.replace(/^(?:ИП|индивидуальный предприниматель)\s+/iu,''):'');
-    return {name,inn,addr,bank,rs,ks,bossName,bossPos,
+    return {name,inn,addr,bank,rs,ks,...signerCase(bossName,bossPos,!!bossName && face.includes(bossName) && !tail.includes(bossName)),
       kpp:take(/КПП\s*[:№]?\s*(?:\d{10}\s*[/,]\s*)?(\d{9})(?!\d)/iu),
       ogrn:take(/ОГРН(?:ИП)?\s*[:№]?\s*(\d{13}(?:\d{2})?)(?!\d)/iu),
       okpo:take(/ОКПО\s*[:№]?\s*(\d{8}(?:\d{2})?)(?!\d)/iu),
@@ -3644,7 +3706,7 @@
     controls=[];meta.replaceChildren();meta.hidden=!data;
     if(!data)return;
     const title=document.createElement('p');
-    title.textContent='Реквизиты договора · проверьте перед переносом. Отметьте поля, которые хотите заменить. У отмеченных сторон заполнятся пустые поля справочника. Проверьте ФИО и должности: в договоре они могут стоять в другом падеже.';
+    title.textContent='Реквизиты договора · проверьте перед переносом. Отметьте поля, которые хотите заменить. У отмеченных сторон заполнятся пустые поля справочника. Проверьте ФИО и должности после приведения к именительному падежу.';
     meta.append(title);
     for(const [key,label] of Object.entries(names)){
       const current=byId('f-'+key);
@@ -3680,6 +3742,12 @@
             el.readOnly=!!old && k==='inn';
             const wrap=document.createElement('label');wrap.textContent=label;wrap.style.display='block';
             wrap.append(el);details.append(wrap);
+            const sourceValue=found.original?.[k];
+            if(!mismatch && sourceValue && (sourceValue!==found[k] || (k==='bossName' && found.review))){
+              const hint=document.createElement('small');
+              hint.textContent=(k==='bossName' && found.review?'Проверьте вручную. ':'')+'В договоре: '+sourceValue;
+              wrap.append(hint);
+            }
             if(!mismatch && found[k] && old?.[k] && normalizeParty(found[k])!==normalizeParty(String(old[k])) && k!=='inn'){
               conflicts++;
               const use=document.createElement('button');use.type='button';use.className='btn btn-ghost btn-sm';
@@ -3690,7 +3758,7 @@
             }
           }
           summary.textContent='Реквизиты и подписант'+(conflicts?' · расхождений: '+conflicts:'');
-          details.open=!old||!!conflicts;
+          details.open=!old||!!conflicts||!!found.review;
         };
         sync();select.onchange=()=>{sync();check.checked=true};
         group.append(select,details);
