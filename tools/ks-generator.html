@@ -3225,6 +3225,76 @@
 
       </div>
 
+      <div class="field">
+
+        <label class="field-label">
+          Расчётный счёт
+        </label>
+
+        <input
+          class="input"
+          id="mcu-rs"
+          type="text"
+          placeholder="40702810000000000000"
+          maxlength="20"
+        >
+
+      </div>
+
+
+      <div class="field-row cols-2">
+
+        <div class="field">
+
+          <label class="field-label">
+            Банк
+          </label>
+
+          <input
+            class="input"
+            id="mcu-bank"
+            type="text"
+            placeholder="ПАО «Сбербанк»"
+          >
+
+        </div>
+
+
+        <div class="field">
+
+          <label class="field-label">
+            БИК
+          </label>
+
+          <input
+            class="input"
+            id="mcu-bik"
+            type="text"
+            placeholder="044525225"
+            maxlength="9"
+          >
+
+        </div>
+
+      </div>
+
+
+      <div class="field">
+
+        <label class="field-label">
+          Корр. счёт
+        </label>
+
+        <input
+          class="input"
+          id="mcu-ks"
+          type="text"
+          placeholder="30101810400000000225"
+          maxlength="20"
+        >
+
+      </div>
+
     </div>
 
 
@@ -3361,7 +3431,7 @@
 
 <script src="./jszip.min.js"></script>
 <script src="./xlsx.full.min.js"></script>
-<script src="./ks-generator.js?v=20261222-acts"></script>
+<script src="./ks-generator.js?v=20261222-party-details"></script>
 
 <style>
 #work-paste{width:min(840px,95vw);max-height:90vh;margin:auto;border:0;border-radius:16px;padding:22px;color:#172744;box-shadow:0 14px 70px #11223333}
@@ -3471,6 +3541,39 @@
     return s.toLowerCase().replace(/общество с ограниченной ответственностью/g,'ооо')
       .replace(/индивидуальный предприниматель/g,'ип').replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
   }
+
+  const partyLabels={name:'Наименование',inn:'ИНН',kpp:'КПП',ogrn:'ОГРН / ОГРНИП',okpo:'ОКПО',addr:'Юридический адрес',bossPos:'Должность подписанта',bossName:'ФИО подписанта',phone:'Телефон',email:'Электронная почта',bank:'Банк',bik:'БИК',rs:'Расчётный счёт',ks:'Корреспондентский счёт'};
+
+  function readParty(block,name,inn,intro){
+    const take=re=>block.match(re)?.[1]?.trim().replace(/[,;]+$/,'')||'';
+    const digits=re=>take(re).replace(/\D/g,'');
+    const account=label=>digits(new RegExp('(?:^|[\\s;,])(?:'+label+')\\s*[:№.]*\\s*((?:\\d[ \\t]*){20})(?!\\d)','imu'));
+    const rs=account('р\\s*[./]?\\s*с|расч[её]тный\\s+сч[её]т|расч\\.\\s*сч\\.?');
+    const ks=account('к\\s*[./]?\\s*с|корр?(?:еспондентский|\\.)?\\s*сч(?:[её]т|\\.)?');
+    const addr=take(/(?:^|[\s,;])(?:(?:юридический|юр\.?|место нахождения|почтовый|фактический)\s*)?адрес\s*[:–-]?\s*([^\n;]+?)(?=\s+(?:ИНН|КПП|ОГРН|тел\.|телефон|банк|р\/с|e-mail)|[;\n]|$)/imu);
+    const bank=take(/(?:^|\n|;)\s*(?:наименование банка|банк(?: получателя)?)\s*[:–-]?\s+([^\n;]+?)(?=\s+(?:БИК|к\/с|р\/с)|[;\n]|$)/imu)
+      ||take(/\d{20}\s+в\s+([^\n;]+?)(?=\s+(?:БИК|к\/с)|[;\n]|$)/iu)
+      ||take(/(?:^|\n)([^\n;]*(?:банк|банка|Сбербанк)[^\n;]*)(?:\n|$)/iu);
+    const position=/(?:генеральн(?:ый|ого)\s+|исполнительн(?:ый|ого)\s+|коммерческ(?:ий|ого)\s+|техническ(?:ий|ого)\s+)?директор[а]?|индивидуальн(?:ый|ого) предпринимател[ья]|управляющ(?:ий|его)|представител[ья]|руководител[ья]|председател[ья](?: правления)?|главн(?:ый|ого) инженер[а]?/iu;
+    const fio=/(?:[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+|[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё-]+)/u;
+    const face=intro.match(/в лице\s+([^,;]{1,150})/iu)?.[1]||'';
+    const sign=block.replace(/(?:индивидуальный предприниматель|общество с ограниченной ответственностью)\s*[«"][^\n]+/giu,'');
+    const pos=sign.match(position)||face.match(position);
+    const ip=/^(?:ИП|индивидуальный предприниматель)\s/iu.test(name);
+    const bossPos=take(/должность(?: подписанта)?\s*:\s*([^\n;]+)/iu)||pos?.[0]||(ip?'Индивидуальный предприниматель':'');
+    const after=sign.match(position);
+    const tail=after?sign.slice(after.index+after[0].length,after.index+after[0].length+155):'';
+    const bossName=take(/(?:Ф\.?И\.?О\.?|подписант)\s*:\s*([^\n;]+)/iu)
+      ||tail.match(fio)?.[0]||sign.split('\n').filter(s=>/___|^\s*\/|^\s*[А-ЯЁ]\./u.test(s)).join(' ').match(fio)?.[0]
+      ||face.replace(position,'').match(fio)?.[0]||(ip?name.replace(/^(?:ИП|индивидуальный предприниматель)\s+/iu,''):'');
+    return {name,inn,addr,bank,rs,ks,bossName,bossPos,
+      kpp:take(/КПП\s*[:№]?\s*(?:\d{10}\s*[/,]\s*)?(\d{9})(?!\d)/iu),
+      ogrn:take(/ОГРН(?:ИП)?\s*[:№]?\s*(\d{13}(?:\d{2})?)(?!\d)/iu),
+      okpo:take(/ОКПО\s*[:№]?\s*(\d{8}(?:\d{2})?)(?!\d)/iu),
+      bik:take(/БИК\s*[:№]?\s*(\d{9})(?!\d)/iu),
+      email:take(/([\w.+-]+@[\w.-]+\.[a-z]{2,})/i),
+      phone:take(/(?:тел(?:ефон)?\.?|моб\.?)\s*[:.]?\s*(\+?\d[\d ()-]{5,24}\d)/iu)||take(/((?:\+7|8)[ (]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2})(?!\d)/u)};
+  }
   function extractContract(lines, tables){
     const text=lines.join('\n');
     const title=text.match(/(?:^|\n)\s*(?:государственный\s+|муниципальный\s+)?(?:договор|контракт)(?![а-яё])[^№\n]{0,120}(?:\n[^№\n]{0,80})?\s*(?:№|N[оo°.]?)\s*([А-ЯЁA-Z0-9][А-ЯЁA-Z0-9./_–—-]*)/iu);
@@ -3495,23 +3598,34 @@
       const named=new RegExp('именуем[^,;]{0,65}?(?:^|[^а-яё])(?:'+role+')(?![а-яё])','iu');
       const blocks=[];
       for(const rows of tables){
-        rows.slice(0,5).forEach((r,i)=>r.forEach((v,j)=>{
-          if(marker.test(v.replace(/^[«"]/,'')))blocks.push(rows.slice(i,i+14).map(row=>row[j]).filter(Boolean).join(' '));
+        rows.forEach((r,i)=>r.forEach((v,j)=>{
+          if(marker.test(v.replace(/^[«"]/,''))){
+            const chunk=[];
+            for(const row of rows.slice(i,i+24)){
+              const value=row[j]||'';
+              if(chunk.length && /^(?:заказчик|подрядчик|исполнитель|генподрядчик|субподрядчик)(?![а-яё])/iu.test(value))break;
+              chunk.push(value);
+            }
+            blocks.push(chunk.join('\n'));
+          }
         }));
       }
-      for(const line of lines)if(marker.test(line)&&line.includes(':'))blocks.push(line);
+
       const candidates=matches.filter((m,i)=>named.test(preamble.slice(m.index+m[0].length,matches[i+1]?.index||preamble.length)));
       lines.forEach((line,i)=>{if(marker.test(line.replace(/^[«"]/,'')) && /^(?:[^:]{1,30}[:»"]?|[^:]{1,30}:\s*(?:ООО|ИП).*)$/iu.test(line)){
         const group=[line];
-        for(const next of lines.slice(i+1,i+10)){
-          if(/^(заказчик|подрядчик|исполнитель|субподрядчик)(?![а-яё])/iu.test(next))break;
+        for(const next of lines.slice(i+1,i+22)){
+          if(/^(заказчик|подрядчик|исполнитель|генподрядчик|субподрядчик)(?![а-яё])/iu.test(next))break;
           group.push(next);
         }
-        blocks.push(group.join(' '));
+        blocks.push(group.join('\n'));
       }});
-      const block=blocks.find(b=>b.match(org)&&/ИНН/iu.test(b))||blocks.find(b=>b.match(org));
+      const block=blocks.find(b=>b.match(org)&&/ИНН/iu.test(b))||blocks.find(b=>b.match(org))||blocks.find(b=>/ИНН/iu.test(b));
       const name=block?.match(org)?.[0]||(candidates.length===1?candidates[0][0]:'');
       const inn=block?.match(/ИНН(?:\s*\/\s*КПП)?\s*[:№-]?\s*(\d{10}(?:\d{2})?)(?!\d)/iu)?.[1]||'';
+      const index=matches.findIndex(m=>normalizeParty(m[0])===normalizeParty(name));
+      const intro=index<0?'':preamble.slice(matches[index].index,matches[index+1]?.index||preamble.length);
+      result[key+'Details']=readParty(block||'',name,inn,intro);
       result[key]=name;result[key+'Inn']=inn;
     }
     const obj=text.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:наименование\s+объекта(?:\s+строительства)?|объект(?:\s+строительства)?)\s*[:–—-]\s*([^\n]+)/iu)?.[1]
@@ -3530,7 +3644,7 @@
     controls=[];meta.replaceChildren();meta.hidden=!data;
     if(!data)return;
     const title=document.createElement('p');
-    title.textContent='Реквизиты договора · проверьте перед переносом. Отметьте поля, которые хотите заменить. Новая организация с ИНН сохранится в справочнике.';
+    title.textContent='Реквизиты договора · проверьте перед переносом. Отметьте поля, которые хотите заменить. У отмеченных сторон заполнятся пустые поля справочника. Проверьте ФИО и должности: в договоре они могут стоять в другом падеже.';
     meta.append(title);
     for(const [key,label] of Object.entries(names)){
       const current=byId('f-'+key);
@@ -3550,12 +3664,38 @@
         list.forEach(c=>select.append(new Option(c.name+' · '+c.inn,c.id)));
         const matches=list.filter(c=>inn.value?String(c.inn)===inn.value:field.value && normalizeParty(c.name)===normalizeParty(field.value));
         if(matches.length===1)select.value=matches[0].id;
-        const sync=()=>{field.hidden=inn.hidden=!!select.value;field.style.display=inn.style.display=select.value?"none":""};
-        sync();
-        select.onchange=()=>{sync();check.checked=true};
-        group.append(select,field,inn);
-        Object.assign(entry,{list,inn,select});
-        check.checked=!current.value && !!(select.value || field.value&&inn.value);if(!select.value && field.value && !inn.value){const hint=document.createElement("small");hint.textContent="Укажите ИНН или выберите организацию для переноса.";group.append(hint)}
+        const details=document.createElement('details');
+        const summary=document.createElement('summary');summary.style.cursor='pointer';
+        const cells={};
+        const sync=()=>{
+          const old=list.find(c=>c.id===select.value);
+          const found=data[key+'Details']||{};
+          const mismatch=old && found.inn && old.inn!==found.inn;
+          details.replaceChildren(summary);
+          let conflicts=0;
+          for(const [k,label] of Object.entries(partyLabels)){
+            const el=k==='name'?field:k==='inn'?inn:document.createElement('input');
+            cells[k]=el;el.className='input';el.type='text';
+            el.value=old?.[k]||(!mismatch && found[k])||'';
+            el.readOnly=!!old && k==='inn';
+            const wrap=document.createElement('label');wrap.textContent=label;wrap.style.display='block';
+            wrap.append(el);details.append(wrap);
+            if(!mismatch && found[k] && old?.[k] && normalizeParty(found[k])!==normalizeParty(String(old[k])) && k!=='inn'){
+              conflicts++;
+              const use=document.createElement('button');use.type='button';use.className='btn btn-ghost btn-sm';
+              use.style.cssText='white-space:normal;height:auto;max-width:100%;text-align:left';
+              use.textContent='Взять из договора: '+found[k];
+              use.onclick=()=>{el.value=found[k];check.checked=true};
+              wrap.append(use);
+            }
+          }
+          summary.textContent='Реквизиты и подписант'+(conflicts?' · расхождений: '+conflicts:'');
+          details.open=!old||!!conflicts;
+        };
+        sync();select.onchange=()=>{sync();check.checked=true};
+        group.append(select,details);
+        Object.assign(entry,{list,inn,select,cells});
+        check.checked=(!current.value || current.value===select.value) && !!(select.value || field.value&&inn.value);
       }else{
         group.append(field);check.checked=!current.value && !!field.value;
       }
@@ -3577,23 +3717,37 @@
     for(const e of controls.filter(e=>e.check.checked)){
       let value=e.field.value.trim(),create=null;
       if(e.list){
-        const inn=e.inn.value.trim();
-        if(e.select.value)value=e.select.value;
-        else{
-          if(!value || !/^(\d{10}|\d{12})$/.test(inn)){
-            alert(names[e.key]+': выберите организацию или укажите название и ИНН. Можно снять галочку.');return false;
+        const fields=Object.fromEntries(Object.entries(e.cells).map(([k,el])=>[k,el.value.trim()]).filter(([,v])=>v));
+        const old=e.list.find(c=>c.id===e.select.value);
+        if(old){
+          value=old.id;
+          const changed=Object.keys(fields).filter(k=>old[k] && old[k]!==fields[k]);
+          if(changed.length&&!confirm('Обновить карточку «'+old.name+'»? Заменятся поля: '+changed.map(k=>partyLabels[k]).join(', ')))return false;
+          create={...old,...fields};
+        }else{
+          if(!fields.name||!/^([0-9]{10}|[0-9]{12})$/.test(fields.inn||'')){
+            alert(names[e.key]+': укажите наименование и ИНН или снимите галочку.');return false;
           }
-          if(e.list.some(c=>String(c.inn)===inn)){alert('Этот ИНН уже есть в справочнике. Выберите организацию из списка.');return false}
-          create={id:uid(),name:value,inn};value=create.id;
+          if(e.list.some(c=>String(c.inn)===fields.inn)){alert('Этот ИНН уже в справочнике. Выберите организацию из списка.');return false}
+          create={id:uid(),...fields};value=create.id;
         }
       }
       if(!value){alert('Заполните поле «'+names[e.key]+'» или снимите галочку.');return false}
       updates.push({...e,value,create});
     }
     if(required&&!updates.length){alert('Отметьте поля для переноса.');return false}
-    for(const e of updates)if(e.create)e.list.push(e.create);
+    const next={...DB,customers:DB.customers.slice(),contractors:DB.contractors.slice()};
+    for(const e of updates)if(e.create){
+      const list=next[e.key+'s'],i=list.findIndex(c=>c.id===e.value);
+      if(i<0)list.push(e.create);else list[i]=e.create;
+    }
     if(updates.some(e=>e.create)){
-      saveDB();refreshCustomerSelect();refreshContractorSelect();renderCustomers();renderContractors();
+      try{localStorage.setItem(STORAGE_KEY,JSON.stringify(next))}
+      catch{alert('Не удалось сохранить справочник в браузере. Перенос отменён.');return false}
+      Object.assign(DB,next);
+    }
+    if(updates.some(e=>e.create)){
+      refreshCustomerSelect();refreshContractorSelect();renderCustomers();renderContractors();
     }
     for(const e of updates)e.current.value=e.value;
     return true;
@@ -3609,7 +3763,7 @@
       const rows=nodes(table,'tr').filter(r=>r.parentNode===table).map(tr=>{
         const line=Array(span(tr,'gridBefore',0)).fill('');
         for(const tc of Array.from(tr.children).filter(c=>c.localName.split(':').pop()==='tc')){
-          const value=nodes(tc,'p').map(p=>nodes(p,'t').map(t=>t.textContent).join('')).join(' ').trim();
+          const value=nodes(tc,'p').map(p=>nodes(p,'t').map(t=>t.textContent).join('')).join('\n').trim();
           line.push(value,...Array(span(tc,'gridSpan',1)-1).fill(''));
         }
         return line;
