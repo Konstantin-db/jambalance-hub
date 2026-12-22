@@ -2048,6 +2048,7 @@
 
             <div class="rows-add">
               <button type="button" class="btn btn-secondary btn-sm" id="open-work-paste">Вставить из Excel</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="open-work-file">Загрузить Excel / Word</button>
 
               <button
                 class="btn btn-ghost btn-sm"
@@ -3378,7 +3379,13 @@
   <h3 id="paste-title">Вставить работы из Excel</h3>
   <p>Скопируйте ячейки в Excel и вставьте сюда (Ctrl+V). Обычный порядок: наименование, ед., количество, цена за единицу. Если порядок другой, выберите назначение столбцов над таблицей.</p>
   <textarea class="input" autofocus aria-label="Данные из Excel" placeholder="Вставьте скопированные строки сюда"></textarea>
-  <p><label><input type="checkbox"> Первая строка — заголовки</label></p>
+  <section id="works-panel" hidden>
+    <p>Excel (.xlsx, .xls, .xlsm) или Word (.docx). Файл обрабатывается в браузере.</p>
+    <input type="file" id="works-file" accept=".xls,.xlsx,.xlsm,.docx" style="max-width:100%">
+    <p><select hidden style="width:100%" id="works-source" aria-label="Лист Excel или таблица Word"></select></p>
+    <p id="works-note"></p>
+  </section>
+  <p><label><input type="checkbox"> <span id="header-name">Первая строка — заголовки</span></label></p>
   <div style="overflow:auto;max-height:32vh"></div>
   <p role="status"></p>
   <div class="paste-bar">
@@ -3390,7 +3397,7 @@
 <script>
 (() => {
   const dialog=document.getElementById('work-paste');
-  const input=dialog.querySelector('textarea'), header=dialog.querySelector('input');
+  const input=dialog.querySelector('textarea'), header=dialog.querySelector('input[type=checkbox]');
   const preview=dialog.querySelector('div'), status=dialog.querySelector('[role=status]');
   const mode=dialog.querySelector('.paste-bar select');
   const [cancel,apply]=dialog.querySelectorAll('button');
@@ -3433,21 +3440,118 @@
     return /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)?Number(s):NaN;
   }
 
+
+  const file=document.getElementById('works-file'), source=document.getElementById('works-source');
+  const note=document.getElementById('works-note'), panel=document.getElementById('works-panel');
+  let tables=[], active=null, generation=0;
+  const excluded=new Set();
+
+  function excelTable(sheet){
+    const lines=new Map(), cols=new Set();
+    for(const address of Object.keys(sheet)){
+      if(!/^[A-Z]+\d+$/.test(address))continue;
+      const cell=sheet[address];
+      const value=cell.t==='e'?'Ошибка Excel':cell.v==null && cell.f?'Нет результата формулы':String(cell.v??'').trim();
+      if(!value)continue;
+      const {r,c}=XLSX.utils.decode_cell(address);
+      if(!lines.has(r))lines.set(r,new Map());
+      lines.get(r).set(c,value);cols.add(c);
+    }
+    const columns=[...cols].sort((a,b)=>a-b);
+    const indices=[...lines.keys()].sort((a,b)=>a-b);
+    if(indices.length*columns.length>500000)throw Error('Слишком большая таблица. Сохраните нужный диапазон отдельным листом.');
+    return {columns:columns.map(c=>XLSX.utils.encode_col(c)),numbers:indices.map(i=>i+1),
+      rows:indices.map(i=>columns.map(c=>lines.get(i).get(c)||''))};
+  }
+
+  async function wordTables(bytes){
+    const zip=await JSZip.loadAsync(bytes);
+    const part=zip.file('word/document.xml');
+    if(!part)throw Error('В файле нет документа Word.');
+    const doc=xmlParse(await part.async('string'));
+    const nodes=(el,tag)=>Array.from(el.getElementsByTagNameNS('*',tag));
+    const span=(el,tag,min)=>Math.max(min,Math.min(1024,parseInt(nodes(el,tag)[0]?.getAttribute('w:val'),10)||min));
+    return nodes(doc,'tbl').map((table,i)=>{
+      const rows=nodes(table,'tr').filter(r=>r.parentNode===table).map(tr=>{
+        const line=Array(span(tr,'gridBefore',0)).fill('');
+        for(const tc of Array.from(tr.children).filter(c=>c.localName.split(':').pop()==='tc')){
+          const value=nodes(tc,'p').map(p=>nodes(p,'t').map(t=>t.textContent).join('')).join(' ').trim();
+          line.push(value,...Array(span(tc,'gridSpan',1)-1).fill(''));
+        }
+        return line;
+      });
+      const title=rows.slice(0,3).flat().filter(Boolean).join(' · ').slice(0,85);
+      return {label:'Таблица '+(i+1)+' ('+rows.length+' стр.) — '+title,read:()=>({rows,numbers:rows.map((_,n)=>n+1)})};
+    });
+  }
+
+  function clearTable(){
+    active=null;excluded.clear();input.value='';refresh(true);
+  }
+
+  source.onchange=()=>{
+    clearTable();
+    try{
+      const table=tables[source.selectedIndex].read();
+      if(!table.rows.some(row=>row.some(Boolean)))throw Error('Здесь нет данных. Выберите другой лист или таблицу.');
+      const start=table.rows.findIndex(row=>row.some(v=>column(v)==='name') && row.some(v=>['qty','price','unit'].includes(column(v))));
+      active=table;
+      active.start=Math.max(0,start);
+      note.textContent=(start>0?'Начало таблицы: строка '+table.numbers[start]+'. ':'')+'Выберите столбцы и снимите галочки с лишних строк. Проверьте цены и сумму без НДС.';
+      refresh(true);
+    }catch(e){clearTable();note.textContent=e.message}
+  };
+  file.onchange=async()=>{
+    const f=file.files[0];
+    if(!f)return;
+    const token=++generation;
+    clearTable();tables=[];source.replaceChildren();source.hidden=true;
+    note.textContent='Читаю файл…';
+    try{
+      if(!/\.(xlsx|xls|xlsm|docx)$/i.test(f.name))throw Error('Выберите Excel или сохраните документ Word в формате .docx.');
+      const bytes=await f.arrayBuffer();
+      let choices;
+      if(/\.docx$/i.test(f.name))choices=await wordTables(bytes);
+      else{
+        const book=XLSX.read(bytes,{type:'array',cellHTML:false,sheetStubs:true});
+        choices=book.SheetNames.map(name=>({label:'Лист: '+name,read:()=>excelTable(book.Sheets[name])}));
+      }
+      if(token!==generation)return;
+      if(!choices.length)throw Error('Таблиц не найдено. Нужна таблица Word, а не изображение.');
+      tables=choices;
+      choices.forEach((t,i)=>source.add(new Option(t.label,String(i))));
+      source.hidden=false;source.selectedIndex=0;source.onchange();
+    }catch(e){
+      if(token===generation)note.textContent=/^(Выберите|Таблиц|В файле)/.test(e.message)?e.message:'Не удалось прочитать файл. Проверьте формат и защиту паролем.';
+    }
+  };
+  function openImport(fromFile){
+    panel.hidden=!fromFile;
+    input.hidden=fromFile;input.style.display=fromFile?'none':'';
+    input.previousElementSibling.hidden=fromFile;
+    document.getElementById('paste-title').textContent=fromFile?'Загрузить работы из файла':'Вставить работы из Excel';
+    dialog.showModal();
+    if(fromFile)file.click();else input.focus();
+  }
+  document.getElementById('open-work-file').onclick=()=>openImport(true);
   function refresh(reset){
     prepared=[]; apply.disabled=true;
-    const all=parseTSV(input.value);
+    const all=active?active.rows:parseTSV(input.value);
+    const start=active?.start||0;
+    document.getElementById('header-name').textContent=active?'Строка '+active.numbers[start]+' — заголовки':'Первая строка — заголовки';
     if(!all.length){preview.replaceChildren();status.textContent='';header.checked=false;return}
     const width=all.reduce((n,r)=>Math.max(n,r.length),0);
-    const detected=all[0].map(column);
+    const detected=all[start].map(column);
     if(reset)header.checked=detected.includes('name') && detected.some(k=>['price','qty','unit'].includes(k));
-    const rows=all.slice(header.checked?1:0);
+    const rows=active?all:all.slice(header.checked?1:0);
+    if(active && reset)rows.forEach((row,i)=>{if(i<start || !row.some(Boolean) || /^(итого|всего по|сумма ндс)(?:\s|:|$)/i.test(row.find(Boolean)))excluded.add(i)});
     const numbered=width>=5 && rows.length && rows.every(r=>/^\d+[.)]?$/.test(r[0]));
     const basic=['name','unit','qty','price'];
     const guess=header.checked?detected:width===8 && !Number.isFinite(number(rows[0]?.[2]||'')) && Number.isFinite(number(rows[0]?.[5]||'')) && !Number.isFinite(number(rows[0]?.[4]||''))?['skip','estimatePos','name','unitRateNumber','unit','qty','price']:numbered?['skip',...basic]:basic;
     const fields=reset?Array.from({length:width},(_,i)=>guess[i]||'skip'):Array.from(preview.querySelectorAll('select'),e=>e.value);
     if(reset){
       const options=k=>Object.entries(labels).map(([v,t])=>'<option value="'+v+'"'+(v===k?' selected':'')+'>'+t+'</option>').join('');
-      preview.innerHTML='<table><thead><tr>'+fields.map((k,i)=>'<th><select aria-label="Столбец '+(i+1)+'">'+options(k)+'</select></th>').join('')+'</tr></thead><tbody></tbody></table>';
+      preview.innerHTML='<table><thead><tr>'+(active?'<th>Строка</th>':'')+fields.map((k,i)=>'<th>'+(active?escapeHtml((active.columns?.[i]||String(i+1))+' '+(header.checked?all[start][i]||'':''))+'<br>':'')+'<select aria-label="Столбец '+(i+1)+'">'+options(k)+'</select></th>').join('')+'</tr></thead><tbody></tbody></table>';
     }
     const body=preview.querySelector('tbody');
     body.replaceChildren();
@@ -3456,23 +3560,31 @@
     let total=0,skipped=0;
     rows.forEach((row,i)=>{
       const tr=document.createElement('tr');body.append(tr);
+      if(active){
+        if(i===start && header.checked){tr.remove();return}
+        const td=document.createElement('td'),box=document.createElement('input');
+        box.type='checkbox';box.checked=!excluded.has(i);
+        box.onchange=()=>{if(box.checked)excluded.delete(i);else excluded.add(i)};
+        td.append(box,' '+active.numbers[i]);tr.append(td);
+      }
       fields.forEach((k,j)=>{const td=document.createElement('td');tr.append(td);td.textContent=td.title=row[j]||'';if(k==='skip')td.style.color='#8792a4'});
+      if(excluded.has(i)){tr.style.opacity='.55';skipped++;return}
       const work={};
       fields.forEach((k,j)=>{if(k!=='skip')work[k]=row[j]||''});
       if(!keys.includes('name'))return;
-      if(/^(итого|всего|ндс|сумма ндс)(?:\s|:|$)/i.test(row.find(Boolean)) && !work.qty){
+      if(!active && /^(итого|всего|ндс|сумма ндс)(?:\s|:|$)/i.test(row.find(Boolean)) && !work.qty){
         skipped++;tr.style.opacity='.5';return;
       }
       work.qty=number(work.qty||'');work.price=number(work.price||'');
       if(!work.name || !Number.isFinite(work.qty*work.price)){
         tr.style.background='#ffe6e4';
-        error=error||'Строка '+(i+1+Number(header.checked))+': проверьте название, количество и цену. Исправьте данные в поле выше.';
+        error=error||(active?'Строка '+active.numbers[i]+': проверьте столбцы или исключите строку.':'Строка '+(i+1+Number(header.checked))+': проверьте название, количество и цену. Исправьте данные в поле выше.');
         return;
       }
       total+=work.qty*work.price;
       prepared.push(work);
     });
-    status.textContent=error||('Работ: '+prepared.length+' · Сумма без НДС: '+fmtMoney(total)+(skipped?' · Пропущено итоговых строк: '+skipped:''));
+    status.textContent=error||('Работ: '+prepared.length+' · Сумма без НДС: '+fmtMoney(total)+(skipped?' · Пропущено строк: '+skipped:''));
     status.style.color=error?'#ae2828':'';
     apply.disabled=!!error||!prepared.length;
   }
@@ -3480,7 +3592,7 @@
   header.onchange=()=>{refresh(false)};
   preview.onchange=()=>refresh(false);
   cancel.onclick=()=>dialog.close();
-  dialog.onclose=()=>{input.value='';mode.selectedIndex=0;refresh(true)};
+  dialog.onclose=()=>{generation++;tables=[];active=null;excluded.clear();file.value='';source.replaceChildren();source.hidden=true;note.textContent='';input.value='';mode.selectedIndex=0;refresh(true)};
   apply.onclick=()=>{
     if(apply.disabled || currentDoc.type!=='ks2')return;
     const existing=currentDoc.rows.filter(r=>['name','unit','qty','price','estimatePos','unitRateNumber'].some(k=>String(r[k]??'').trim()));
@@ -3491,7 +3603,7 @@
     dialog.close();
     toast('Вставлено работ: '+prepared.length,'ok');
   };
-  document.getElementById('open-work-paste').onclick=()=>{dialog.showModal();input.focus()};
+  document.getElementById('open-work-paste').onclick=()=>openImport(false);
 })();
 </script>
 </body>
