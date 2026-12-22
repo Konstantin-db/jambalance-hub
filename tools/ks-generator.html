@@ -3365,6 +3365,7 @@
 
 <style>
 #work-paste{width:min(840px,95vw);max-height:90vh;margin:auto;border:0;border-radius:16px;padding:22px;color:#172744;box-shadow:0 14px 70px #11223333}
+#contract-meta:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;padding:12px;background:#f6f8fc;border-radius:10px;margin:12px 0;font-size:13px} #contract-meta p,#contract-meta button{grid-column:1/-1} #contract-meta section{display:grid;gap:5px;min-width:0;align-content:start} #contract-meta small{overflow-wrap:anywhere} #contract-meta input{min-width:0}
 #work-paste::backdrop{background:#14213c77}
 #work-paste p{font-size:14px;line-height:1.5;margin:10px 0}
 #work-paste textarea{height:96px;width:100%;resize:vertical}
@@ -3382,6 +3383,7 @@
   <section id="works-panel" hidden>
     <p>Excel (.xlsx, .xls, .xlsm) или Word (.docx). Файл обрабатывается в браузере.</p>
     <input type="file" id="works-file" accept=".xls,.xlsx,.xlsm,.docx" style="max-width:100%">
+    <section id="contract-meta" hidden></section>
     <p><select hidden style="width:100%" id="works-source" aria-label="Лист Excel или таблица Word"></select></p>
     <p id="works-note"></p>
   </section>
@@ -3464,6 +3466,138 @@
       rows:indices.map(i=>columns.map(c=>lines.get(i).get(c)||''))};
   }
 
+
+  function normalizeParty(s){
+    return s.toLowerCase().replace(/общество с ограниченной ответственностью/g,'ооо')
+      .replace(/индивидуальный предприниматель/g,'ип').replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,'');
+  }
+  function extractContract(lines, tables){
+    const text=lines.join('\n');
+    const title=text.match(/(?:^|\n)\s*(?:государственный\s+|муниципальный\s+)?(?:договор|контракт)(?![а-яё])[^№\n]{0,120}(?:\n[^№\n]{0,80})?\s*(?:№|N[оo°.]?)\s*([А-ЯЁA-Z0-9][А-ЯЁA-Z0-9./_–—-]*)/iu);
+    const num=(title?.[1]||text.match(/(?:договор[ау]?|контракт[ау]?)\s*№\s*([^\s,;]+)/iu)?.[1]||'').replace(/[.,]+$/,'');
+    const head=text.slice(title?.index||0,(title?.index||0)+550).split(/именуем|в лице|предмет договора/iu)[0];
+    const date=head.match(/(?:^|[\s«"])(0?[1-9]|[12]\d|3[01])[»"]?\s*(?:[./-](\d{1,2})[./-]|(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+)(20\d\d)(?!\d)/iu);
+    let iso='';
+    if(date){
+      const month=date[2]||'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ').indexOf(date[3].toLowerCase())+1;
+      const value=date[4]+'-'+String(month).padStart(2,'0')+'-'+date[1].padStart(2,'0');
+      const parsed=new Date(value);
+      if(Number.isFinite(+parsed)&&parsed.toISOString().startsWith(value))iso=value;
+    }
+    const result={'contract-num':num,'contract-date':iso};
+    const org=/(?:общество с ограниченной ответственностью|публичное акционерное общество|акционерное общество|ООО|ПАО|АО|ЗАО|ОАО|ГУП|МУП)\s*(?:«[^»\n]{1,140}»|"[^"\n]{1,140}"|“[^”\n]{1,140}”|[а-яёa-z0-9-]+)|(?:ИП|индивидуальный предприниматель)\s+[а-яё-]+\s+(?:[а-яё-]+\s+[а-яё-]+|[а-яё]\.\s*[а-яё]\.)/giu;
+    const sub=/субподрядчик(?![а-яё])/iu.test(text)&&/(?:генподрядчик|генеральный подрядчик)(?![а-яё])/iu.test(text);
+    const parties=sub?{customer:'генподрядчик|генеральный подрядчик',contractor:'субподрядчик'}:{customer:'заказчик',contractor:'подрядчик|исполнитель|генподрядчик|генеральный подрядчик'};
+    const preamble=text.slice(0,4500).split(/предмет договора/iu)[0].replace(/\s+/g,' ');
+    const matches=Array.from(preamble.matchAll(org));
+    for(const [key,role] of Object.entries(parties)){
+      const marker=new RegExp('^(?:'+role+')(?![а-яё])','iu');
+      const named=new RegExp('именуем[^,;]{0,65}?(?:^|[^а-яё])(?:'+role+')(?![а-яё])','iu');
+      const blocks=[];
+      for(const rows of tables){
+        rows.slice(0,5).forEach((r,i)=>r.forEach((v,j)=>{
+          if(marker.test(v.replace(/^[«"]/,'')))blocks.push(rows.slice(i,i+14).map(row=>row[j]).filter(Boolean).join(' '));
+        }));
+      }
+      for(const line of lines)if(marker.test(line)&&line.includes(':'))blocks.push(line);
+      const candidates=matches.filter((m,i)=>named.test(preamble.slice(m.index+m[0].length,matches[i+1]?.index||preamble.length)));
+      lines.forEach((line,i)=>{if(marker.test(line.replace(/^[«"]/,'')) && /^(?:[^:]{1,30}[:»"]?|[^:]{1,30}:\s*(?:ООО|ИП).*)$/iu.test(line)){
+        const group=[line];
+        for(const next of lines.slice(i+1,i+10)){
+          if(/^(заказчик|подрядчик|исполнитель|субподрядчик)(?![а-яё])/iu.test(next))break;
+          group.push(next);
+        }
+        blocks.push(group.join(' '));
+      }});
+      const block=blocks.find(b=>b.match(org)&&/ИНН/iu.test(b))||blocks.find(b=>b.match(org));
+      const name=block?.match(org)?.[0]||(candidates.length===1?candidates[0][0]:'');
+      const inn=block?.match(/ИНН(?:\s*\/\s*КПП)?\s*[:№-]?\s*(\d{10}(?:\d{2})?)(?!\d)/iu)?.[1]||'';
+      result[key]=name;result[key+'Inn']=inn;
+    }
+    const obj=text.match(/(?:^|\n)\s*(?:\d+[.)]\s*)?(?:наименование\s+объекта(?:\s+строительства)?|объект(?:\s+строительства)?)\s*[:–—-]\s*([^\n]+)/iu)?.[1]
+      ||text.match(/(?:на объекте|объектом (?:является|считается))\s*[:–—-]?\s*([^\n;]+)/iu)?.[1]||'';
+    const addr=text.match(/(?:адрес(?:\s+местонахождения)?\s+объекта|место выполнения работ|местонахождение объекта|адрес строительства)\s*[:–—-]\s*([^\n;]+)/iu)?.[1]
+      ||text.match(/(?:объект[а-яё]*|работ[ыа]?\s+(?:выполняются|производятся))[^;\n]{0,240}?по адресу\s*:?\s*([^\n;]+)/iu)?.[1]||'';
+    result.object=obj.split(/\s*(?:,?\s*расположенн[а-яё]*\s+|,?\s*по адресу|,\s*адрес[: ])/iu)[0].trim().replace(/[,.]$/,'');
+    result['object-addr']=addr.split(/\s*\(\s*далее|,\s*(?:именуем|далее)/iu)[0].trim().replace(/[,.]$/,'');
+    return result;
+  }
+
+  const meta=document.getElementById('contract-meta');
+  const names={'contract-num':'Номер договора','contract-date':'Дата договора',customer:'Заказчик',contractor:'Подрядчик',object:'Наименование объекта','object-addr':'Адрес объекта'};
+  let controls=[];
+  function showContract(data){
+    controls=[];meta.replaceChildren();meta.hidden=!data;
+    if(!data)return;
+    const title=document.createElement('p');
+    title.textContent='Реквизиты договора · проверьте перед переносом. Отметьте поля, которые хотите заменить. Новая организация с ИНН сохранится в справочнике.';
+    meta.append(title);
+    for(const [key,label] of Object.entries(names)){
+      const current=byId('f-'+key);
+      const group=document.createElement('section');
+      const check=document.createElement('input');check.type='checkbox';
+      const caption=document.createElement('label');caption.append(check,' '+label);
+      group.append(caption);
+      const field=document.createElement('input');field.className='input';field.type=key==='contract-date'?'date':'text';
+      field.value=data[key]||'';field.placeholder='Не найдено — заполните вручную';
+      field.setAttribute('aria-label',label);
+      const entry={key,current,field,check};
+      const list=key==='customer'?DB.customers:key==='contractor'?DB.contractors:null;
+      if(list){
+        const inn=document.createElement('input');inn.className='input';inn.placeholder='ИНН';inn.value=data[key+'Inn']||'';
+        const select=document.createElement('select');select.style.width='100%';
+        select.append(new Option('Новая организация',''));
+        list.forEach(c=>select.append(new Option(c.name+' · '+c.inn,c.id)));
+        const matches=list.filter(c=>inn.value?String(c.inn)===inn.value:field.value && normalizeParty(c.name)===normalizeParty(field.value));
+        if(matches.length===1)select.value=matches[0].id;
+        const sync=()=>{field.hidden=inn.hidden=!!select.value;field.style.display=inn.style.display=select.value?"none":""};
+        sync();
+        select.onchange=()=>{sync();check.checked=true};
+        group.append(select,field,inn);
+        Object.assign(entry,{list,inn,select});
+        check.checked=!current.value && !!(select.value || field.value&&inn.value);if(!select.value && field.value && !inn.value){const hint=document.createElement("small");hint.textContent="Укажите ИНН или выберите организацию для переноса.";group.append(hint)}
+      }else{
+        group.append(field);check.checked=!current.value && !!field.value;
+      }
+      group.oninput=e=>{if(e.target!==check)check.checked=true};
+      if(current.value){
+        const old=document.createElement('small');
+        old.textContent='Сейчас: '+(list?current.selectedOptions[0]?.textContent.trim():current.value);
+        group.append(old);
+      }
+      controls.push(entry);meta.append(group);
+    }
+    const only=document.createElement('button');only.className='btn btn-secondary btn-sm';only.type='button';
+    only.textContent='Перенести только реквизиты';
+    only.onclick=()=>{if(transferContract(true)){renderPreview();dialog.close();toast('Реквизиты перенесены','ok')}};
+    meta.append(only);
+  }
+  function transferContract(required){
+    const updates=[];
+    for(const e of controls.filter(e=>e.check.checked)){
+      let value=e.field.value.trim(),create=null;
+      if(e.list){
+        const inn=e.inn.value.trim();
+        if(e.select.value)value=e.select.value;
+        else{
+          if(!value || !/^(\d{10}|\d{12})$/.test(inn)){
+            alert(names[e.key]+': выберите организацию или укажите название и ИНН. Можно снять галочку.');return false;
+          }
+          if(e.list.some(c=>String(c.inn)===inn)){alert('Этот ИНН уже есть в справочнике. Выберите организацию из списка.');return false}
+          create={id:uid(),name:value,inn};value=create.id;
+        }
+      }
+      if(!value){alert('Заполните поле «'+names[e.key]+'» или снимите галочку.');return false}
+      updates.push({...e,value,create});
+    }
+    if(required&&!updates.length){alert('Отметьте поля для переноса.');return false}
+    for(const e of updates)if(e.create)e.list.push(e.create);
+    if(updates.some(e=>e.create)){
+      saveDB();refreshCustomerSelect();refreshContractorSelect();renderCustomers();renderContractors();
+    }
+    for(const e of updates)e.current.value=e.value;
+    return true;
+  }
   async function wordTables(bytes){
     const zip=await JSZip.loadAsync(bytes);
     const part=zip.file('word/document.xml');
@@ -3471,7 +3605,7 @@
     const doc=xmlParse(await part.async('string'));
     const nodes=(el,tag)=>Array.from(el.getElementsByTagNameNS('*',tag));
     const span=(el,tag,min)=>Math.max(min,Math.min(1024,parseInt(nodes(el,tag)[0]?.getAttribute('w:val'),10)||min));
-    return nodes(doc,'tbl').map((table,i)=>{
+    const choices=nodes(doc,'tbl').map((table,i)=>{
       const rows=nodes(table,'tr').filter(r=>r.parentNode===table).map(tr=>{
         const line=Array(span(tr,'gridBefore',0)).fill('');
         for(const tc of Array.from(tr.children).filter(c=>c.localName.split(':').pop()==='tc')){
@@ -3483,6 +3617,9 @@
       const title=rows.slice(0,3).flat().filter(Boolean).join(' · ').slice(0,85);
       return {label:'Таблица '+(i+1)+' ('+rows.length+' стр.) — '+title,read:()=>({rows,numbers:rows.map((_,n)=>n+1)})};
     });
+    const lines=nodes(doc,'p').map(p=>nodes(p,'t').map(t=>t.textContent).join('').replace(/\s+/g,' ').trim()).filter(Boolean);
+    choices.contract=extractContract(lines,choices.map(t=>t.read().rows));
+    return choices;
   }
 
   function clearTable(){
@@ -3505,7 +3642,7 @@
     const f=file.files[0];
     if(!f)return;
     const token=++generation;
-    clearTable();tables=[];source.replaceChildren();source.hidden=true;
+    showContract(null);clearTable();tables=[];source.replaceChildren();source.hidden=true;
     note.textContent='Читаю файл…';
     try{
       if(!/\.(xlsx|xls|xlsm|docx)$/i.test(f.name))throw Error('Выберите Excel или сохраните документ Word в формате .docx.');
@@ -3517,7 +3654,8 @@
         choices=book.SheetNames.map(name=>({label:'Лист: '+name,read:()=>excelTable(book.Sheets[name])}));
       }
       if(token!==generation)return;
-      if(!choices.length)throw Error('Таблиц не найдено. Нужна таблица Word, а не изображение.');
+      showContract(choices.contract);
+      if(!choices.length){note.textContent='Таблиц работ нет. Можно перенести только реквизиты.';return}
       tables=choices;
       choices.forEach((t,i)=>source.add(new Option(t.label,String(i))));
       source.hidden=false;source.selectedIndex=0;source.onchange();
@@ -3592,12 +3730,13 @@
   header.onchange=()=>{refresh(false)};
   preview.onchange=()=>refresh(false);
   cancel.onclick=()=>dialog.close();
-  dialog.onclose=()=>{generation++;tables=[];active=null;excluded.clear();file.value='';source.replaceChildren();source.hidden=true;note.textContent='';input.value='';mode.selectedIndex=0;refresh(true)};
+  dialog.onclose=()=>{showContract(null);generation++;tables=[];active=null;excluded.clear();file.value='';source.replaceChildren();source.hidden=true;note.textContent='';input.value='';mode.selectedIndex=0;refresh(true)};
   apply.onclick=()=>{
     if(apply.disabled || currentDoc.type!=='ks2')return;
     const existing=currentDoc.rows.filter(r=>['name','unit','qty','price','estimatePos','unitRateNumber'].some(k=>String(r[k]??'').trim()));
     const replace=mode.selectedIndex===1;
     if(replace && existing.length && !confirm('Заменить текущие работы ('+existing.length+') новыми ('+prepared.length+')?'))return;
+    if(!transferContract(false))return;
     currentDoc.rows=(replace?[]:existing).concat(prepared.map(r=>({...r,uid:uid(),estimatePos:r.estimatePos||'',unitRateNumber:r.unitRateNumber||''})));
     renderWorkRows();renderTotals();renderPreview();
     dialog.close();
