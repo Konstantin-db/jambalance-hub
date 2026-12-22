@@ -815,6 +815,7 @@ function openCustomerModal(id) {
   });
 
   byId('mcu-id').value = '';
+  for(const k of ['rs','bank','bik','ks']){const el=byId('mcu-'+k);if(el)el.value=DB.customers.find(c=>c.id===id)?.[k]||''}
   byId('modal-customer-title').textContent =
     'Новый заказчик';
 
@@ -904,7 +905,8 @@ function saveCustomer() {
       safeValue('mcu-phone').trim(),
 
     email:
-      safeValue('mcu-email').trim()
+      safeValue('mcu-email').trim(),
+    ...Object.fromEntries(['rs','bank','bik','ks'].map(k=>[k,byId('mcu-'+k)?.value.trim()??DB.customers.find(c=>c.id===existingId)?.[k]??'']))
   };
 
   if (existingId) {
