@@ -510,6 +510,7 @@ function openContractorModal(id) {
     }
   }
 
+  partySource('mc',id);
   openModal('modal-contractor');
 }
 
@@ -850,6 +851,7 @@ function openCustomerModal(id) {
     }
   }
 
+  partySource('mcu',id);
   openModal('modal-customer');
 }
 
@@ -1279,7 +1281,7 @@ function renderWorkRows() {
                 class="input"
                 type="text"
                 value="${escapeHtml(row.unit)}"
-                placeholder="м²"
+                placeholder="м²" list="ks-units" aria-label="Единица измерения"
                 oninput="
                   updateWorkRow(
                     '${row.uid}',
@@ -3411,139 +3413,6 @@ function logicalCellBelow(
 }
 
 
-function findNumberingRow(
-  sheet,
-  maxColumnNumber
-) {
-  const cells =
-    listSheetCells(sheet);
-
-  const grouped =
-    new Map();
-
-  cells.forEach(cell => {
-    const text =
-      String(cell.text).trim();
-
-    if (
-      !/^\d+$/.test(text)
-    ) {
-      return;
-    }
-
-    const value =
-      Number(text);
-
-    if (
-      value < 1 ||
-      value > maxColumnNumber
-    ) {
-      return;
-    }
-
-    if (
-      !grouped.has(cell.row)
-    ) {
-      grouped.set(
-        cell.row,
-        []
-      );
-    }
-
-    grouped
-      .get(cell.row)
-      .push({
-        value,
-        col: cell.col
-      });
-  });
-
-  let best = null;
-
-  for (
-    const [row, values]
-    of grouped.entries()
-  ) {
-    const unique =
-      new Map();
-
-    values.forEach(item => {
-      if (
-        !unique.has(item.value)
-      ) {
-        unique.set(
-          item.value,
-          item.col
-        );
-      }
-    });
-
-    let matched = 0;
-
-    for (
-      let i = 1;
-      i <= maxColumnNumber;
-      i++
-    ) {
-      if (unique.has(i)) {
-        matched++;
-      }
-    }
-
-    if (
-      matched >=
-      Math.min(
-        maxColumnNumber,
-        5
-      )
-    ) {
-      if (
-        !best ||
-        matched > best.matched
-      ) {
-        best = {
-          row,
-          matched,
-          columns: unique
-        };
-      }
-    }
-  }
-
-  return best;
-}
-
-
-function findLikelyTotalsRow(
-  sheet,
-  startRow
-) {
-  const candidates =
-    findCellsByText(
-      sheet,
-      [
-        'итого',
-        'всего',
-        'ндс'
-      ],
-      {
-        minRow: startRow
-      }
-    );
-
-  if (!candidates.length) {
-    return null;
-  }
-
-  candidates.sort(
-    (a, b) =>
-      a.row - b.row
-  );
-
-  return candidates[0].row;
-}
-
-
 function buildCompanyLine(company) {
   if (!company) {
     return '';
@@ -4399,609 +4268,94 @@ function patchCommonFields(
    XLSX — КС-2
    ============================================================ */
 
-function patchKs2(
-  sheet,
-  worksheetDoc,
-  data
-) {
-  patchCommonFields(
-    sheet,
-    worksheetDoc,
-    data
-  );
-
-  /*
-    В официальной КС-2 логические колонки
-    подписаны цифрами 1–8.
-
-    1 — № п/п
-    2 — позиция по смете
-    3 — наименование работ
-    4 — номер единичной расценки
-    5 — единица измерения
-    6 — количество
-    7 — цена за единицу
-    8 — стоимость
-  */
-
-  const numbering =
-    findNumberingRow(
-      sheet,
-      8
-    );
-
-  if (!numbering) {
-    throw new Error(
-      'В шаблоне КС-2 не удалось определить строку с номерами колонок 1–8.'
-    );
-  }
-
-  const startRow =
-    numbering.row + 1;
-
-  let totalsRow =
-    findLikelyTotalsRow(
-      sheet,
-      startRow
-    );
-
-  /*
-    Если подпись "Итого" не найдена,
-    используем разумный запас строк.
-  */
-  if (
-    totalsRow === null ||
-    totalsRow <= startRow
-  ) {
-    totalsRow =
-      startRow + 40;
-  }
-
-  const availableRows =
-    totalsRow - startRow;
-
-  if (
-    data.rows.length >
-    availableRows
-  ) {
-    throw new Error(
-      `В шаблоне КС-2 доступно строк работ: ${availableRows}, а заполнено: ${data.rows.length}.`
-    );
-  }
-
-  const col = n => {
-    const c =
-      numbering
-        .columns
-        .get(n);
-
-    if (
-      c === undefined
-    ) {
-      throw new Error(
-        `В шаблоне КС-2 не найдена колонка № ${n}.`
-      );
-    }
-
-    return c;
+// Repeat template rows with their styles, merged cells and page boundaries.
+function repeatBlock(doc, first, last, copies) {
+  if(!copies) return;
+  const height=last-first+1, delta=height*copies;
+  const move=(ref,n)=>ref.replace(/([A-Z]+)(\d+)/g,(_,col,r)=>col+(Number(r)+n));
+  const rows=Array.from(doc.querySelectorAll('sheetData > row'));
+  const anchor=rows.find(row=>+row.getAttribute('r')>last);
+  const shift=(row,n)=>{
+    row.setAttribute('r',+row.getAttribute('r')+n);
+    for(const cell of row.children) if(cell.hasAttribute('r')) cell.setAttribute('r',move(cell.getAttribute('r'),n));
   };
-
-
-  /*
-    Очищаем доступную область работ,
-    чтобы старые значения шаблона не оставались.
-  */
-  for (
-    let r = startRow;
-    r < totalsRow;
-    r++
-  ) {
-    for (
-      let logical = 1;
-      logical <= 8;
-      logical++
-    ) {
-      const c =
-        col(logical);
-
-      const target =
-        topLeftOfMergedRange(
-          sheet,
-          r,
-          c
-        );
-
-      setInlineStringCell(
-        worksheetDoc,
-        cellAddress(
-          target.row,
-          target.col
-        ),
-        ''
-      );
+  for(const row of rows){
+    if(+row.getAttribute('r')>last) shift(row,delta);
+  }
+  for(let i=1;i<=copies;i++){
+    for(const row of rows){
+      const r=+row.getAttribute('r');
+      if(r<first||r>last) continue;
+      const clone=row.cloneNode(true);
+      shift(clone,height*i);
+      anchor.before(clone);
     }
   }
-
-
-  /*
-    Заполняем работы.
-  */
-  data.rows.forEach(
-    (row, index) => {
-      const targetRow =
-        startRow + index;
-
-      const values = {
-        1: index + 1,
-
-        2:
-          row.estimatePos || '',
-
-        3:
-          row.name || '',
-
-        4:
-          row.unitRateNumber || '',
-
-        5:
-          row.unit || '',
-
-        6:
-          num(row.qty),
-
-        7:
-          round2(row.price),
-
-        8:
-          round2(
-            num(row.qty) *
-            num(row.price)
-          )
-      };
-
-      Object.entries(values)
-        .forEach(
-          ([logicalString, value]) => {
-            const logical =
-              Number(logicalString);
-
-            const target =
-              topLeftOfMergedRange(
-                sheet,
-                targetRow,
-                col(logical)
-              );
-
-            const address =
-              cellAddress(
-                target.row,
-                target.col
-              );
-
-            if (
-              [1, 6, 7, 8]
-                .includes(logical)
-            ) {
-              setNumberCell(
-                worksheetDoc,
-                address,
-                value
-              );
-            } else {
-              setInlineStringCell(
-                worksheetDoc,
-                address,
-                value
-              );
-            }
-          }
-        );
+  const merges=doc.querySelector('mergeCells');
+  for(const el of Array.from(merges.children)){
+    const ref=el.getAttribute('ref'),r=Number(ref.match(/\d+/)[0]);
+    if(r>last) el.setAttribute('ref',move(ref,delta));
+    else if(r>=first) for(let i=1;i<=copies;i++){
+      const clone=el.cloneNode(true);
+      clone.setAttribute('ref',move(ref,height*i));
+      merges.append(clone);
     }
-  );
-
-
-  patchTotals(
-    sheet,
-    worksheetDoc,
-    data.totals,
-    startRow
-  );
+  }
+  merges.setAttribute('count',merges.children.length);
+  const dim=doc.querySelector('dimension');
+  if(dim) dim.setAttribute('ref',dim.getAttribute('ref').replace(/\d+$/,r=>Number(r)+delta));
 }
 
-
-/* ============================================================
-   XLSX — КС-3
-   ============================================================ */
-
-function patchKs3(
-  sheet,
-  worksheetDoc,
-  data
-) {
-  patchCommonFields(
-    sheet,
-    worksheetDoc,
-    data
-  );
-
-  /*
-    В КС-3 ищем логические колонки 1–6.
-  */
-  const numbering =
-    findNumberingRow(
-      sheet,
-      6
-    );
-
-  if (!numbering) {
-    throw new Error(
-      'В шаблоне КС-3 не удалось определить строку с номерами колонок.'
-    );
+// Original KS-2: first page 32–38, continuation 40–58, signatures 62–70.
+function patchKs2(sheet, doc, data) {
+  patchCommonFields(sheet,doc,data);
+  if(!sheet.S39 || !sheet.S58 || !sheet.S59) throw Error('Изменилась структура шаблона КС-2.');
+  const extra=Math.max(0,Math.ceil((data.rows.length-20)/13));
+  repeatBlock(doc,40,58,extra);
+  const breaks=doc.querySelector('rowBreaks');
+  for(let i=1;i<=extra;i++){
+    const br=breaks.firstElementChild.cloneNode(true);
+    br.setAttribute('id',39+19*i);
+    breaks.append(br);
+    setInlineStringCell(doc,'AC'+(40+19*i),(2+i)+'-я страница формы № КС-2');
   }
-
-  const startRow =
-    numbering.row + 1;
-
-  let totalsRow =
-    findLikelyTotalsRow(
-      sheet,
-      startRow
-    );
-
-  if (
-    totalsRow === null ||
-    totalsRow <= startRow
-  ) {
-    totalsRow =
-      startRow + 25;
-  }
-
-  const linked =
-    data.linkedKs2Ids
-      .map(id =>
-        DB.archive.find(
-          doc => doc.id === id
-        )
-      )
-      .filter(Boolean);
-
-  const availableRows =
-    totalsRow - startRow;
-
-  if (
-    linked.length >
-    availableRows
-  ) {
-    throw new Error(
-      `В шаблоне КС-3 доступно строк: ${availableRows}, выбрано актов КС-2: ${linked.length}.`
-    );
-  }
-
-  const col = n => {
-    const c =
-      numbering.columns.get(n);
-
-    if (
-      c === undefined
-    ) {
-      return null;
-    }
-
-    return c;
-  };
-
-
-  /*
-    Очищаем рабочую область.
-  */
-  for (
-    let r = startRow;
-    r < totalsRow;
-    r++
-  ) {
-    for (
-      let logical = 1;
-      logical <= 6;
-      logical++
-    ) {
-      const c = col(logical);
-
-      if (c === null) {
-        continue;
+  for(const attr of ['count','manualBreakCount']) breaks.setAttribute(attr,extra+1);
+  let index=0;
+  for(let page=0;page<=extra+1;page++){
+    const end=39+19*page;
+    let subtotal=0;
+    for(let r=end-(page?13:7);r<end && index<data.rows.length;r++){
+      const row=data.rows[index++];
+      const amount=round2(num(row.qty)*num(row.price));
+      subtotal+=amount;
+      for(const [col,value] of Object.entries({A:index,C:row.estimatePos||'',F:row.name||'',O:row.unitRateNumber||'',Q:row.unit||'',U:num(row.qty),Y:round2(row.price),AD:amount})){
+        (typeof value==='number'?setNumberCell:setInlineStringCell)(doc,col+r,value);
       }
-
-      const target =
-        topLeftOfMergedRange(
-          sheet,
-          r,
-          c
-        );
-
-      setInlineStringCell(
-        worksheetDoc,
-        cellAddress(
-          target.row,
-          target.col
-        ),
-        ''
-      );
     }
+    if(subtotal || page===0 || data.rows.length>7) setNumberCell(doc,'AD'+end,round2(subtotal));
   }
-
-
-  /*
-    Типовая КС-3:
-
-    1 — №
-    2 — наименование
-    3 — код
-    4 — с начала проведения работ
-    5 — с начала года
-    6 — за отчётный период
-
-    Для текущей логики генератора:
-    каждый связанный КС-2 становится отдельной строкой.
-  */
-  linked.forEach(
-    (doc, index) => {
-      const targetRow =
-        startRow + index;
-
-      const name =
-        [
-          `КС-2 № ${doc.num} от ${fmtDate(doc.date)}`,
-          doc.objectName
-        ]
-          .filter(Boolean)
-          .join(' — ');
-
-      const base =
-        round2(
-          doc.totals?.base || 0
-        );
-
-      const values = {
-        1: index + 1,
-        2: name,
-        3: '',
-        4: base,
-        5: base,
-        6: base
-      };
-
-      Object.entries(values)
-        .forEach(
-          ([logicalString, value]) => {
-            const logical =
-              Number(logicalString);
-
-            const c =
-              col(logical);
-
-            if (c === null) {
-              return;
-            }
-
-            const target =
-              topLeftOfMergedRange(
-                sheet,
-                targetRow,
-                c
-              );
-
-            const address =
-              cellAddress(
-                target.row,
-                target.col
-              );
-
-            if (
-              logical === 1 ||
-              logical >= 4
-            ) {
-              setNumberCell(
-                worksheetDoc,
-                address,
-                value
-              );
-            } else {
-              setInlineStringCell(
-                worksheetDoc,
-                address,
-                value
-              );
-            }
-          }
-        );
-    }
-  );
-
-
-  patchTotals(
-    sheet,
-    worksheetDoc,
-    data.totals,
-    startRow
-  );
+  setNumberCell(doc,'AD'+(59+19*extra),data.totals.gross);
+  return extra*19;
 }
 
-
-/* ============================================================
-   XLSX — ИТОГИ
-   ============================================================ */
-
-function findRightmostCellOnRow(
-  sheet,
-  row
-) {
-  const cells =
-    listSheetCells(sheet)
-      .filter(
-        cell => cell.row === row
-      );
-
-  if (!cells.length) {
-    const range =
-      sheet['!ref']
-        ? XLSX.utils
-            .decode_range(
-              sheet['!ref']
-            )
-        : null;
-
-    return range
-      ? range.e.c
-      : 10;
-  }
-
-  return Math.max(
-    ...cells.map(
-      cell => cell.col
-    )
-  );
+function patchKs3(sheet,doc,data){
+  patchCommonFields(sheet,doc,data);
+  const acts=data.linkedKs2Ids.map(id=>DB.archive.find(d=>d.id===id)).filter(Boolean);
+  const extra=Math.max(0,acts.length-14);
+  repeatBlock(doc,43,43,extra);
+  for(const col of ['AE','AL','AT']) setNumberCell(doc,col+'28',data.totals.base);
+  acts.forEach((act,i)=>{
+    const r=i+31;
+    setNumberCell(doc,'A'+r,i+1);
+    setInlineStringCell(doc,'E'+r,[`КС-2 № ${act.num} от ${fmtDate(act.date)}`,act.objectName].filter(Boolean).join(' — '));
+    for(const col of ['AE','AL','AT']) setNumberCell(doc,col+r,round2(act.totals?.base||0));
+  });
+  setNumberCell(doc,'AT'+(45+extra),data.totals.base);
+  if(data.totals.vatRate===null) setInlineStringCell(doc,'AT'+(46+extra),'Без НДС');
+  else setNumberCell(doc,'AT'+(46+extra),data.totals.vat);
+  setNumberCell(doc,'AT'+(47+extra),data.totals.gross);
+  return extra;
 }
-
-
-function getValueCellRightOfText(
-  sheet,
-  cell
-) {
-  const target =
-    nextLogicalCellToRight(
-      sheet,
-      cell.row,
-      cell.col,
-      80
-    );
-
-  return cellAddress(
-    target.row,
-    target.col
-  );
-}
-
-
-function patchTotals(
-  sheet,
-  worksheetDoc,
-  totals,
-  minRow
-) {
-  const totalCandidates =
-    findCellsByText(
-      sheet,
-      [
-        'итого',
-        'всего'
-      ],
-      {
-        minRow
-      }
-    );
-
-  /*
-    Итого без НДС:
-    берём первую подходящую строку "Итого".
-  */
-  if (totalCandidates.length) {
-    totalCandidates.sort(
-      (a, b) =>
-        a.row - b.row
-    );
-
-    const first =
-      totalCandidates[0];
-
-    const address =
-      getValueCellRightOfText(
-        sheet,
-        first
-      );
-
-    writeIfAddress(
-      worksheetDoc,
-      address,
-      totals.base,
-      'number'
-    );
-  }
-
-
-  /*
-    НДС.
-  */
-  const vatCells =
-    findCellsByText(
-      sheet,
-      ['ндс'],
-      {
-        minRow
-      }
-    );
-
-  if (vatCells.length) {
-    vatCells.sort(
-      (a, b) =>
-        a.row - b.row
-    );
-
-    const vatCell =
-      vatCells[0];
-
-    const address =
-      getValueCellRightOfText(
-        sheet,
-        vatCell
-      );
-
-    if (
-      totals.vatRate === null
-    ) {
-      writeIfAddress(
-        worksheetDoc,
-        address,
-        'Без НДС'
-      );
-    } else {
-      writeIfAddress(
-        worksheetDoc,
-        address,
-        totals.vat,
-        'number'
-      );
-    }
-  }
-
-
-  /*
-    Последняя строка "Всего" —
-    сумма с НДС.
-  */
-  if (totalCandidates.length) {
-    const last =
-      totalCandidates[
-        totalCandidates.length - 1
-      ];
-
-    const address =
-      getValueCellRightOfText(
-        sheet,
-        last
-      );
-
-    writeIfAddress(
-      worksheetDoc,
-      address,
-      totals.gross,
-      'number'
-    );
-  }
-}
-
-
-/* ============================================================
-   XLSX — ОСНОВНАЯ ГЕНЕРАЦИЯ
-   ============================================================ */
 
 async function generateXlsxFromTemplate(data) {
   assertExcelLibraries();
@@ -5069,19 +4423,13 @@ async function generateXlsxFromTemplate(data) {
   /*
     Подставляем данные.
   */
-  if (data.type === 'ks2') {
-    patchKs2(
-      sheet,
-      worksheetDoc,
-      data
-    );
-
-  } else {
-    patchKs3(
-      sheet,
-      worksheetDoc,
-      data
-    );
+  const added = (data.type === 'ks2' ? patchKs2 : patchKs3)(sheet,worksheetDoc,data);
+  if(added){
+    const book=xmlParse(await zip.file('xl/workbook.xml').async('string'));
+    for(const area of book.querySelectorAll('definedName[name="_xlnm.Print_Area"]')){
+      area.textContent=area.textContent.replace(/\d+$/,n=>Number(n)+added);
+    }
+    zip.file('xl/workbook.xml',xmlSerialize(book));
   }
 
 
@@ -5252,7 +4600,113 @@ async function exportXLSXById(id) {
    ИНИЦИАЛИЗАЦИЯ
    ============================================================ */
 
+
+let ksClientDb;
+async function clientDirectory() {
+  if (!ksClientDb) {
+    if (!window.supabase) await new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='./supabase.umd.js';
+      script.onload=resolve;
+      script.onerror=reject;
+      document.head.append(script);
+    });
+    ksClientDb=window.supabase.createClient('https://hub.jam-balance.ru/supabase-proxy.php','sb_publishable_PqjH12Cbf7Fw9CWxvTPHaQ_MYYq7HQT');
+  }
+  const {data:{user}}=await ksClientDb.auth.getUser();
+  if (!user) throw Error();
+  const rows=[];
+  for (;;) {
+    const {data,error}=await ksClientDb.from('clients')
+      .select('id,client_name,short_name,org_form,inn,kpp,ogrn,legal_address,phone,email')
+      .order('client_name').order('id').range(rows.length,rows.length+199);
+    if(error) throw error;
+    rows.push(...data);
+    if(data.length<200) break;
+  }
+  return rows.map(c=>{
+    const name=c.client_name || c.short_name || '';
+    const form=c.org_form || '';
+    return {...c,name:form && /^(ООО|ИП|АО|ПАО)$/i.test(form) && !name.toUpperCase().startsWith(form.toUpperCase()+' ') ? form+' '+name : name,addr:c.legal_address};
+  });
+}
+
+function partySource(prefix, editing) {
+  const contractor=prefix==='mc';
+  const body=byId(prefix+'-id').closest('.modal-body');
+  body.querySelector('.party-source')?.remove();
+  if(editing) return;
+  const box=document.createElement('div');
+  box.className='party-source';
+  box.style.cssText='display:grid;gap:8px;margin-bottom:16px';
+  box.innerHTML=`<select class="select" aria-label="Источник реквизитов">
+    <option value="">Ввести вручную</option>
+    <option value="clients">Из карточек клиентов</option>
+    <option value="other">Из справочника ${contractor?'заказчиков':'подрядчиков'}</option>
+  </select><input hidden class="input" placeholder="Поиск по названию или ИНН">
+  <select hidden class="select" aria-label="Выберите организацию"></select>
+  <select hidden class="select" aria-label="Банковский счёт"></select>
+  <small role="status"></small>`;
+  body.prepend(box);
+  const [source,search,list,accounts,status]=box.children;
+  let rows=[],version=0;
+  const visible=(el,show)=>{el.hidden=!show;el.style.display=show?'':'none'};
+  const put=(key,value)=>{const el=byId(prefix+'-'+key);if(el) el.value=value||''};
+  const bank=b=>{
+    put('bank',b.bank_name);put('rs',b.account_number);
+    put('bik',b.bik);put('ks',b.correspondent_account);
+  };
+  function filter(){
+    const q=search.value.toLowerCase().trim();
+    list.replaceChildren(new Option('Выберите организацию',''));
+    rows.forEach((r,i)=>{
+      const label=[r.name,r.inn].filter(Boolean).join(' · ');
+      if((label+' '+(r.short_name||'')).toLowerCase().includes(q)) list.add(new Option(label,String(i)));
+    });
+    if(list.length===1) list.options[0].text='Нет совпадений';
+  }
+  search.oninput=filter;
+  source.onchange=async()=>{
+    const token=++version;
+    for(const el of [search,list,accounts]) visible(el,false);
+    search.value='';status.textContent='';
+    if(!source.value) return;
+    status.textContent='Загрузка…';
+    try {
+      const result=source.value==='clients'?await clientDirectory():contractor?DB.customers:DB.contractors;
+      if(token!==version || !box.isConnected) return;
+      rows=result;filter();visible(search,true);visible(list,true);
+      status.textContent=rows.length?'Выбор заполнит поля ниже. Проверьте их перед сохранением.':'Справочник пуст';
+    } catch {if(token===version) status.textContent='Не удалось загрузить клиентов. Проверьте вход в Рабочую станцию и права доступа.'}
+  };
+  list.onchange=async()=>{
+    const token=++version;
+    visible(accounts,false);
+    if(!list.value) return;
+    const r=rows[Number(list.value)];
+    for(const key of ['name','inn','kpp','ogrn','okpo','addr','phone','email','rs','bank','bik','ks']) put(key,r[key]);
+    put('boss-pos',r.bossPos);put('boss-name',r.bossName);
+    status.textContent='Проверьте реквизиты и нажмите «Сохранить».';
+    if(!contractor || source.value!=='clients') return;
+    try {
+      const {data,error}=await ksClientDb.from('client_bank_accounts')
+        .select('bank_name,account_number,bik,correspondent_account').eq('client_id',r.id);
+      if(token!==version || !box.isConnected) return;
+      if(error) throw error;
+      if(data.length===1 && !['bank','rs','bik','ks'].some(k=>safeValue(prefix+'-'+k))) bank(data[0]);
+      else if(data.length){
+        accounts.replaceChildren(new Option('Выберите банковский счёт',''));
+        data.forEach((b,i)=>accounts.add(new Option([b.bank_name,b.account_number].join(' · '),String(i))));
+        visible(accounts,true);
+        accounts.onchange=()=>bank(data[accounts.value]||{});
+      }
+    } catch {if(token===version) status.textContent='Банковские реквизиты не загрузились. Заполните их вручную.'}
+  };
+  source.onchange();
+}
+
 function init() {
+  document.body.insertAdjacentHTML('beforeend','<datalist id="ks-units"><option value="шт."></option><option value="м"></option><option value="м²"></option><option value="м³"></option><option value="пог.м"></option><option value="км"></option><option value="см"></option><option value="мм"></option><option value="га"></option><option value="кг"></option><option value="г"></option><option value="т"></option><option value="л"></option><option value="м.п."></option><option value="компл."></option><option value="упак."></option><option value="рул."></option><option value="пара"></option><option value="меш."></option><option value="лист"></option><option value="секция"></option><option value="точка"></option><option value="усл."></option><option value="ед."></option><option value="ч"></option><option value="чел.-ч"></option><option value="маш.-ч"></option><option value="смена"></option><option value="сут."></option></datalist>');
   loadDB();
 
   const today =
