@@ -2047,6 +2047,7 @@
 
 
             <div class="rows-add">
+              <button type="button" class="btn btn-secondary btn-sm" id="open-work-paste">Вставить из Excel</button>
 
               <button
                 class="btn btn-ghost btn-sm"
@@ -3361,5 +3362,137 @@
 <script src="./xlsx.full.min.js"></script>
 <script src="./ks-generator.js?v=20261222-acts"></script>
 
+<style>
+#work-paste{width:min(840px,95vw);max-height:90vh;margin:auto;border:0;border-radius:16px;padding:22px;color:#172744;box-shadow:0 14px 70px #11223333}
+#work-paste::backdrop{background:#14213c77}
+#work-paste p{font-size:14px;line-height:1.5;margin:10px 0}
+#work-paste textarea{height:96px;width:100%;resize:vertical}
+#work-paste .paste-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#work-paste table{width:100%;font-size:13px;border-collapse:collapse}
+#work-paste td,#work-paste th{padding:7px;text-align:left;border-bottom:1px solid #dde4eb;white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
+#work-paste th{position:sticky;top:0;background:#f3f6fa}
+#work-paste select{padding:6px;background:white;border:1px solid #bac8da;border-radius:7px;color:inherit}
+#work-paste button:disabled{opacity:.45;cursor:default}
+</style>
+<dialog id="work-paste" aria-labelledby="paste-title">
+  <h3 id="paste-title">Вставить работы из Excel</h3>
+  <p>Скопируйте ячейки в Excel и вставьте сюда (Ctrl+V). Обычный порядок: наименование, ед., количество, цена за единицу. Если порядок другой, выберите назначение столбцов над таблицей.</p>
+  <textarea class="input" autofocus aria-label="Данные из Excel" placeholder="Вставьте скопированные строки сюда"></textarea>
+  <p><label><input type="checkbox"> Первая строка — заголовки</label></p>
+  <div style="overflow:auto;max-height:32vh"></div>
+  <p role="status"></p>
+  <div class="paste-bar">
+    <select aria-label="Как вставить работы"><option>Добавить к текущим</option><option>Заменить весь список</option></select>
+    <button class="btn btn-secondary" type="button">Отмена</button>
+    <button class="btn btn-primary" type="button" disabled>Вставить</button>
+  </div>
+</dialog>
+<script>
+(() => {
+  const dialog=document.getElementById('work-paste');
+  const input=dialog.querySelector('textarea'), header=dialog.querySelector('input');
+  const preview=dialog.querySelector('div'), status=dialog.querySelector('[role=status]');
+  const mode=dialog.querySelector('.paste-bar select');
+  const [cancel,apply]=dialog.querySelectorAll('button');
+  const labels={skip:'Пропустить',name:'Наименование',unit:'Ед.',qty:'Количество',price:'Цена за ед.',estimatePos:'Позиция сметы',unitRateNumber:'№ расценки'};
+  let prepared=[];
+
+  function parseTSV(text){
+    const rows=[];
+    let row=[],field='',quoted=false;
+    text=text.replace(/\r\n?/g,'\n');
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(quoted){
+        if(c==='"' && text[i+1]==='"'){field+='"';i++}
+        else if(c==='"' && (i+1===text.length || /[\t\n]/.test(text[i+1]))) quoted=false;
+        else field+=c;
+      }else if(c==='"' && !field && /^"(?:[^"]|"")*"(?=\t|\n|$)/.test(text.slice(i))) quoted=true;
+      else if(c==='\t'||c==='\n'){
+        row.push(field.trim());field='';
+        if(c==='\n'){rows.push(row);row=[]}
+      }else field+=c;
+    }
+    row.push(field.trim());rows.push(row);
+    return rows.filter(r=>r.some(Boolean));
+  }
+
+  function column(value){
+    const s=value.toLowerCase().replace(/[.\s_-]/g,'');
+    if(/^(наимен|видработ|работ|описание|название)/.test(s))return 'name';
+    if(/^ед(?!иничнойрасценки)/.test(s))return 'unit';
+    if(/^(колич|колво|объ[её]м)/.test(s))return 'qty';
+    if(/^(цена|стоимостьза|расценка)/.test(s))return 'price';
+    if(/позиц/.test(s))return 'estimatePos';
+    if(/расценк/.test(s))return 'unitRateNumber';
+    return 'skip';
+  }
+
+  function number(value){
+    const s=value.replace(/\s/g,'').replace(/(?:₽|руб\.?|р\.)$/i,'').replace(',','.').replace('−','-');
+    return /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)?Number(s):NaN;
+  }
+
+  function refresh(reset){
+    prepared=[]; apply.disabled=true;
+    const all=parseTSV(input.value);
+    if(!all.length){preview.replaceChildren();status.textContent='';header.checked=false;return}
+    const width=all.reduce((n,r)=>Math.max(n,r.length),0);
+    const detected=all[0].map(column);
+    if(reset)header.checked=detected.includes('name') && detected.some(k=>['price','qty','unit'].includes(k));
+    const rows=all.slice(header.checked?1:0);
+    const numbered=width>=5 && rows.length && rows.every(r=>/^\d+[.)]?$/.test(r[0]));
+    const basic=['name','unit','qty','price'];
+    const guess=header.checked?detected:width===8 && !Number.isFinite(number(rows[0]?.[2]||'')) && Number.isFinite(number(rows[0]?.[5]||'')) && !Number.isFinite(number(rows[0]?.[4]||''))?['skip','estimatePos','name','unitRateNumber','unit','qty','price']:numbered?['skip',...basic]:basic;
+    const fields=reset?Array.from({length:width},(_,i)=>guess[i]||'skip'):Array.from(preview.querySelectorAll('select'),e=>e.value);
+    if(reset){
+      const options=k=>Object.entries(labels).map(([v,t])=>'<option value="'+v+'"'+(v===k?' selected':'')+'>'+t+'</option>').join('');
+      preview.innerHTML='<table><thead><tr>'+fields.map((k,i)=>'<th><select aria-label="Столбец '+(i+1)+'">'+options(k)+'</select></th>').join('')+'</tr></thead><tbody></tbody></table>';
+    }
+    const body=preview.querySelector('tbody');
+    body.replaceChildren();
+    const keys=fields.filter(k=>k!=='skip');
+    let error=!basic.every(k=>keys.includes(k))?'Выберите столбцы наименования, единицы, количества и цены.':new Set(keys).size!==keys.length?'Один столбец назначен дважды. Выберите «Пропустить» для лишнего.':'';
+    let total=0,skipped=0;
+    rows.forEach((row,i)=>{
+      const tr=document.createElement('tr');body.append(tr);
+      fields.forEach((k,j)=>{const td=document.createElement('td');tr.append(td);td.textContent=td.title=row[j]||'';if(k==='skip')td.style.color='#8792a4'});
+      const work={};
+      fields.forEach((k,j)=>{if(k!=='skip')work[k]=row[j]||''});
+      if(!keys.includes('name'))return;
+      if(/^(итого|всего|ндс|сумма ндс)(?:\s|:|$)/i.test(row.find(Boolean)) && !work.qty){
+        skipped++;tr.style.opacity='.5';return;
+      }
+      work.qty=number(work.qty||'');work.price=number(work.price||'');
+      if(!work.name || !Number.isFinite(work.qty*work.price)){
+        tr.style.background='#ffe6e4';
+        error=error||'Строка '+(i+1+Number(header.checked))+': проверьте название, количество и цену. Исправьте данные в поле выше.';
+        return;
+      }
+      total+=work.qty*work.price;
+      prepared.push(work);
+    });
+    status.textContent=error||('Работ: '+prepared.length+' · Сумма без НДС: '+fmtMoney(total)+(skipped?' · Пропущено итоговых строк: '+skipped:''));
+    status.style.color=error?'#ae2828':'';
+    apply.disabled=!!error||!prepared.length;
+  }
+  input.oninput=()=>refresh(true);
+  header.onchange=()=>{refresh(false)};
+  preview.onchange=()=>refresh(false);
+  cancel.onclick=()=>dialog.close();
+  dialog.onclose=()=>{input.value='';mode.selectedIndex=0;refresh(true)};
+  apply.onclick=()=>{
+    if(apply.disabled || currentDoc.type!=='ks2')return;
+    const existing=currentDoc.rows.filter(r=>['name','unit','qty','price','estimatePos','unitRateNumber'].some(k=>String(r[k]??'').trim()));
+    const replace=mode.selectedIndex===1;
+    if(replace && existing.length && !confirm('Заменить текущие работы ('+existing.length+') новыми ('+prepared.length+')?'))return;
+    currentDoc.rows=(replace?[]:existing).concat(prepared.map(r=>({...r,uid:uid(),estimatePos:r.estimatePos||'',unitRateNumber:r.unitRateNumber||''})));
+    renderWorkRows();renderTotals();renderPreview();
+    dialog.close();
+    toast('Вставлено работ: '+prepared.length,'ok');
+  };
+  document.getElementById('open-work-paste').onclick=()=>{dialog.showModal();input.focus()};
+})();
+</script>
 </body>
 </html>
