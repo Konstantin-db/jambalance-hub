@@ -1,9 +1,231 @@
-<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ДжемБаланс · База знаний</title>
+<!doctype html><html lang=ru><meta charset=utf-8><meta name="referrer" content="no-referrer"><meta name=viewport content="width=device-width,initial-scale=1"><title>ДжемБаланс · База знаний</title>
 <style>
 *{box-sizing:border-box}body{background:#f1f4f8;color:#172b48;font:15px/1.45 Arial;margin:0}main{max-width:1320px;margin:auto;padding:20px}button,select,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #d9e1ec;border-radius:10px;padding:9px 13px;max-width:100%;min-width:0}button,select,summary{cursor:pointer}button:hover{background:#fff4e0;color:#a54d00;border-color:#ffaf41}button{text-align:left;font-weight:bold}small,.muted{color:#59708d;font-size:13px}header,section,aside,.box,dialog{border:1px solid #dfe6ef;background:white;padding:21px;border-radius:17px;box-shadow:0 5px 18px #1b315008}header,.row,nav,.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-top:4px solid #f99303;margin-bottom:16px;padding:15px 21px}h1,h2,p{margin:0 0 14px}h1{font-size:26px}h2{font-size:19px}header b{font-size:22px}.grow{flex:1;min-width:150px}.primary,.on{background:#ff9e18;border-color:#ff9e18;color:#18243a}.soft,.chip{background:#fff1d9;color:#974700;border:0}.chip{display:inline-block;font-size:13px;padding:4px 9px;border-radius:7px}nav{margin-bottom:16px}nav button,.flat,aside button{background:none;border-color:transparent}.layout{display:flex;gap:16px;align-items:start}aside{width:218px;flex:none;padding:12px}aside button{display:block;width:100%}section{flex:1;min-width:0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.tile{padding:19px;border-radius:16px;min-height:116px;font-size:18px;box-shadow:0 4px 10px #20304b05}.tile small{display:block;font-weight:400;margin-top:4px}i{font-style:normal;display:inline-grid;place-items:center;background:#ffeed4;color:#ad5400;border-radius:12px;width:43px;height:43px;margin-right:12px;float:left;font-size:21px}.tile:nth-child(3n+2) i{color:#226493;background:#e4f1ff}.tile:nth-child(3n) i{background:#dbf6ee;color:#00695f}.hero{margin-top:17px;background:linear-gradient(110deg,#fff,#fff1dc);border:1px solid #ffc87f}.hero input{width:100%;padding:15px}.line{border-bottom:1px solid #e6ebf1;padding:11px 0}.line:last-child{border:0}.box{padding:15px;margin-top:10px}.box .flat{padding-left:0}label{display:block;margin:10px 0;color:#536681;font-size:14px}label input:not([type=checkbox]),textarea,label select{display:block;width:100%;margin-top:5px;color:#162a47}textarea{min-height:90px}dialog{margin:0 0 0 auto;height:100%;max-height:100%;width:420px;color:inherit}dialog::backdrop{background:#14264244}summary{font-weight:bold;padding:15px 0}details{border-bottom:1px solid #dfe6ef}.preview{background:#192f50;color:white;border-radius:14px;padding:28px;text-align:center;margin:12px 0}.preview small{color:#d6dfef}video{width:100%;max-height:440px}.eyebrow{font-weight:bold;letter-spacing:1px;font-size:12px;color:#985000}footer{text-align:center;padding:18px;color:#637792}.notice{border-left:4px solid orange;padding:14px;background:#fff6e9;border-radius:9px;margin:14px 0}.table{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:9px 5px;border-bottom:1px solid #e0e6ef;text-align:left}th{background:#f2f5fa}#toast{position:fixed;bottom:15px;left:15px;background:#183451;color:white;padding:12px;border-radius:10px}#toast:empty{display:none}.star{color:#ac5300;font-size:21px}article{max-width:920px;margin:auto}.cover{padding:18px;background:#edf4fc;border-radius:9px;font-size:23px;color:#355781}.grid .box:nth-child(even) .cover{background:#fff0d9;color:#aa5400}.grid .box{display:flex;flex-direction:column}.grid .box p{flex:1}
 @media(max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}.layout{display:block}aside{width:100%;margin-bottom:10px}aside button{display:inline-block;width:auto}}@media(max-width:620px){.grid{grid-template-columns:1fr}main,section,header{padding:10px}header b{font-size:18px}}
 </style>
-<main><div id="app"></div></main><dialog id=drawer></dialog><div id=toast></div>
+<style>
+.app-header{--brand:#f99303;--brand-soft:#fff4e3;--line:#dde3eb;--line-strong:#cfd7e3;--ink:#15213a;--ink-soft:#65738c;--transition:.18s;color:var(--ink);border:0;border-radius:0;box-shadow:none;margin:0;gap:8px;flex-wrap:nowrap}
+.app-header {
+      height: 72px;
+
+      position: sticky;
+      top: 0;
+      z-index: 50;
+
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+
+      padding: 0 24px;
+
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-left,
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .back-link {
+      height: 38px;
+
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+
+      padding: 0 13px;
+
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+
+      background: #fff;
+
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .back-link:hover {
+      border-color: var(--brand);
+      color: #b86500;
+    }
+
+    .header-divider {
+      width: 1px;
+      height: 34px;
+      background: var(--line);
+    }
+
+    .module-mark {
+      width: 42px;
+      height: 42px;
+
+      display: grid;
+      place-items: center;
+
+      border-radius: 12px;
+
+      background: var(--brand-soft);
+      color: #b86500;
+
+      font-size: 20px;
+      font-weight: 900;
+
+      border: 1px solid #ffe0b5;
+    }
+
+    .module-mark svg {
+      width: 26px;
+      height: 26px;
+      display: block;
+    }
+
+    .module-title {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .module-subtitle {
+      margin-top: 2px;
+
+      color: var(--ink-soft);
+      font-size: 12px;
+    }.icon {
+      width: 18px;
+      height: 18px;
+
+      stroke: currentColor;
+      fill: none;
+
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+
+      flex: 0 0 auto;
+    }
+.btn {
+      min-height: 38px;
+
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+
+      padding: 0 14px;
+
+      border-radius: 10px;
+      border: 1px solid transparent;
+
+      font-weight: 700;
+      font-size: 13px;
+
+      transition:
+        background var(--transition),
+        border-color var(--transition),
+        color var(--transition),
+        transform var(--transition),
+        box-shadow var(--transition);
+
+      white-space: nowrap;
+    }
+.btn-primary {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+
+      box-shadow:
+        0 6px 14px rgba(249, 147, 3, 0.22);
+    }
+.btn-secondary {
+      background: #fff;
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+.app-header [hidden]{display:none}
+.back-link{color:inherit;text-decoration:none;white-space:nowrap}
+@media(max-width:760px){.app-header{height:auto;flex-wrap:wrap;padding:10px 12px}.header-left,.header-right{gap:7px}.module-subtitle,.header-divider{display:none}.module-title{font-size:16px}.btn{padding:0 8px}}
+video{width:100%;max-height:68vh;background:#111}
+</style><header class="app-header">
+
+    <div class="header-left">
+
+      <a
+        href="../index.html"
+        class="back-link"
+        aria-label="На главную"
+      >
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+        >
+          <path d="M15 18l-6-6 6-6"></path>
+        </svg>
+
+        На главную
+      </a>
+
+      <div class="header-divider"></div>
+
+      <div class="module-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg>
+      </div>
+
+      <div>
+        <div class="module-title">
+          База знаний
+        </div>
+
+        <div class="module-subtitle">
+          Инструкции, видео и памятки
+        </div>
+      </div>
+
+    </div>
+
+
+    <div class="header-right">
+
+      <button
+        class="btn btn-secondary"
+        type="button"
+        onclick="location.reload()"
+      >
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+        >
+          <path d="M20 11a8 8 0 10-2.3 5.7"></path>
+          <path d="M20 4v7h-7"></path>
+        </svg>
+
+        Обновить
+      </button>
+
+      <button
+        class="btn btn-primary"
+        type="button"
+        id="newKB" hidden onclick="edit()"
+      >
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+        >
+          <path d="M12 5v14"></path>
+          <path d="M5 12h14"></path>
+        </svg>
+
+        Новая инструкция
+      </button>
+
+    </div>
+
+  </header><main><div id="app"></div></main><dialog id=drawer></dialog><div id=toast></div>
 <style>textarea{width:100%;min-height:86px}img,video{max-width:100%}article{overflow-wrap:anywhere}label{display:block;margin:8px 0}button{overflow-wrap:anywhere}input[type=checkbox]{width:auto}dialog{max-height:85vh}aside{flex-shrink:0}</style>
 <script src="./supabase.umd.js"></script><script>
 const SUPABASE_PUBLISHABLE_KEY =
@@ -46,7 +268,8 @@ function star(i){let a=S.favorites[u()];if(a.includes(i))a.splice(a.indexOf(i),1
 const fav=i=>B(S.favorites[u()].includes(i)?'★':'☆','star('+i+')','flat star')
 function render(){
 let home=page==='home',cat=page==='catalog'
-app.innerHTML='<header><a href="../">← Главная</a><b class=grow>База знаний</b><span class=brand>ДЖЕМБАЛАНС</span></header>'+('<nav>'+B('Направления','go()',cat&&tab==='live'?'soft':'flat')+B('☆ Избранное',"go('catalog',-1,'fav')",'flat')+B('◷ Недавние',"go('catalog',-1,'recent')",'flat')+(S.ed?B('Черновики · '+S.docs.filter(x=>x.status==='draft'||live(x)&&S.drafts[x.id]).length,"go('catalog',-1,'draft')",'soft')+B('Архив',"go('catalog',-1,'archive')",'flat')+B('+ Инструкция','edit()','primary'):'')+'</nav><div id=area></div>')
+document.getElementById("newKB").hidden=!S.ed||!cat
+app.innerHTML=('<nav>'+B('Направления','go()',cat&&tab==='live'?'soft':'flat')+B('☆ Избранное',"go('catalog',-1,'fav')",'flat')+B('◷ Недавние',"go('catalog',-1,'recent')",'flat')+(S.ed?B('Черновики · '+S.docs.filter(x=>x.status==='draft'||live(x)&&S.drafts[x.id]).length,"go('catalog',-1,'draft')",'soft')+B('Архив',"go('catalog',-1,'archive')",'flat'):'')+'</nav><div id=area></div>')
 if(home)return
 if(cat)catalog();else if(page==='edit')editor();else read()
 }
@@ -111,6 +334,13 @@ async function asset(b,node,i,k){
  if(!url)throw Error()
  let src=E(url),v='player'+i
  node.innerHTML='<b>'+E(b.file)+'</b><br>'+(/\.mp4$/i.test(b.file)?'<video controls controlslist="nodownload" preload="metadata" id="'+v+'" src="'+src+'"></video><br>'+B('−10 с',v+'.currentTime-=10')+B('+10 с',v+'.currentTime+=10')+'<select onchange="'+v+'.playbackRate=parseFloat(this.value)">'+opt(['0.5×','1×','1.5×','2×'],'1×')+'</select>'+(b.marks||'').split('\n').filter(Boolean).map(t=>B(E(t),v+'.currentTime='+(parseInt(t)||0))).join(''):/\.(png|jpe?g|webp)$/i.test(b.file)?'<a target="_blank" rel="noopener" href="'+src+'"><img src="'+src+'"></a>':/\.pdf$/i.test(b.file)?'<iframe width="100%" height="500" src="'+src+'"></iframe>':'')+(b.allow?' <a href="'+src+'" download>Скачать</a>':'')
+ const video=node.querySelector('video')
+ if(video)video.addEventListener('error',()=>{
+   const retry=document.createElement('button')
+   retry.textContent='Видео не загрузилось · Повторить'
+   retry.onclick=()=>{node.textContent='Загрузка…';asset(b,node,i,k)}
+   node.append(retry)
+ },{once:true})
  }catch{node.textContent=b.file+' · Не удалось получить файл. Обновите страницу.'}
 }
 
