@@ -1,0 +1,192 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ДжемБаланс · База знаний</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f8;color:#172b48;font:15px/1.45 Arial;margin:0}main{max-width:1320px;margin:auto;padding:20px}button,select,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #d9e1ec;border-radius:10px;padding:9px 13px;max-width:100%;min-width:0}button,select,summary{cursor:pointer}button:hover{background:#fff4e0;color:#a54d00;border-color:#ffaf41}button{text-align:left;font-weight:bold}small,.muted{color:#59708d;font-size:13px}header,section,aside,.box,dialog{border:1px solid #dfe6ef;background:white;padding:21px;border-radius:17px;box-shadow:0 5px 18px #1b315008}header,.row,nav,.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-top:4px solid #f99303;margin-bottom:16px;padding:15px 21px}h1,h2,p{margin:0 0 14px}h1{font-size:26px}h2{font-size:19px}header b{font-size:22px}.grow{flex:1;min-width:150px}.primary,.on{background:#ff9e18;border-color:#ff9e18;color:#18243a}.soft,.chip{background:#fff1d9;color:#974700;border:0}.chip{display:inline-block;font-size:13px;padding:4px 9px;border-radius:7px}nav{margin-bottom:16px}nav button,.flat,aside button{background:none;border-color:transparent}.layout{display:flex;gap:16px;align-items:start}aside{width:218px;flex:none;padding:12px}aside button{display:block;width:100%}section{flex:1;min-width:0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.tile{padding:19px;border-radius:16px;min-height:116px;font-size:18px;box-shadow:0 4px 10px #20304b05}.tile small{display:block;font-weight:400;margin-top:4px}i{font-style:normal;display:inline-grid;place-items:center;background:#ffeed4;color:#ad5400;border-radius:12px;width:43px;height:43px;margin-right:12px;float:left;font-size:21px}.tile:nth-child(3n+2) i{color:#226493;background:#e4f1ff}.tile:nth-child(3n) i{background:#dbf6ee;color:#00695f}.hero{margin-top:17px;background:linear-gradient(110deg,#fff,#fff1dc);border:1px solid #ffc87f}.hero input{width:100%;padding:15px}.line{border-bottom:1px solid #e6ebf1;padding:11px 0}.line:last-child{border:0}.box{padding:15px;margin-top:10px}.box .flat{padding-left:0}label{display:block;margin:10px 0;color:#536681;font-size:14px}label input:not([type=checkbox]),textarea,label select{display:block;width:100%;margin-top:5px;color:#162a47}textarea{min-height:90px}dialog{margin:0 0 0 auto;height:100%;max-height:100%;width:420px;color:inherit}dialog::backdrop{background:#14264244}summary{font-weight:bold;padding:15px 0}details{border-bottom:1px solid #dfe6ef}.preview{background:#192f50;color:white;border-radius:14px;padding:28px;text-align:center;margin:12px 0}.preview small{color:#d6dfef}video{width:100%;max-height:440px}.eyebrow{font-weight:bold;letter-spacing:1px;font-size:12px;color:#985000}footer{text-align:center;padding:18px;color:#637792}.notice{border-left:4px solid orange;padding:14px;background:#fff6e9;border-radius:9px;margin:14px 0}.table{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:9px 5px;border-bottom:1px solid #e0e6ef;text-align:left}th{background:#f2f5fa}#toast{position:fixed;bottom:15px;left:15px;background:#183451;color:white;padding:12px;border-radius:10px}#toast:empty{display:none}.star{color:#ac5300;font-size:21px}article{max-width:920px;margin:auto}.cover{padding:18px;background:#edf4fc;border-radius:9px;font-size:23px;color:#355781}.grid .box:nth-child(even) .cover{background:#fff0d9;color:#aa5400}.grid .box{display:flex;flex-direction:column}.grid .box p{flex:1}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}.layout{display:block}aside{width:100%;margin-bottom:10px}aside button{display:inline-block;width:auto}}@media(max-width:620px){.grid{grid-template-columns:1fr}main,section,header{padding:10px}header b{font-size:18px}}
+</style>
+<main><div id="app"></div></main><dialog id=drawer></dialog><div id=toast></div>
+<style>textarea{width:100%;min-height:86px}img,video{max-width:100%}article{overflow-wrap:anywhere}label{display:block;margin:8px 0}button{overflow-wrap:anywhere}input[type=checkbox]{width:auto}dialog{max-height:85vh}aside{flex-shrink:0}</style>
+<script src="./supabase.umd.js"></script><script>
+const SUPABASE_PUBLISHABLE_KEY =
+      'sb_publishable_PqjH12Cbf7Fw9CWxvTPHaQ_MYYq7HQT';
+const db=supabase.createClient(location.origin+'/supabase-proxy.php',SUPABASE_PUBLISHABLE_KEY)
+const dirs=['Касса','Реализации','Документы','Маркетплейсы','Расчёты','Начало работы'],icons=['₽','↗','▤','▦','%','＋']
+let S={docs:[],ed:false,views:[1,1],favorites:[[],[]],recent:[[],[]],drafts:{},fold:false},clients=[],groups=[],rev={},uid,w,scrollPos=0
+const data=r=>{if(r.error)throw Error(r.error.message);return r.data}
+const members=x=>clients.filter(c=>x.all||x.ids.includes(c.id)||x.groups.includes(c.client_group_id))
+const nameOf=c=>c.client_name+' · '+(c.inn||'')
+function model(r){
+ const x={...r.body,id:r.id,status:r.stage,date:r.changed?.slice(0,10)}
+ x.c=x.all?'Все':members(x).map(c=>c.client_name).join(' / ')||x.hint
+ return x
+}
+async function load(){
+ let [docs,drafts]=await Promise.all([db.from('kb_docs').select().order('id'),db.from('kb_work').select()])
+ S.docs=data(docs).map(model);S.drafts={}
+ for(let r of docs.data)rev[r.id]=r.rev
+ for(let r of data(drafts))S.drafts[r.id]=model({...r,stage:'draft'})
+}
+async function boot(){
+ app.textContent='Загрузка…'
+ uid=data(await db.auth.getSession()).session?.user.id
+ if(!uid||!data(await db.rpc('kb_active')))return location.replace('../')
+ S.ed=data(await db.rpc('kb_editor'))
+ let [a,b,c]=await Promise.all([db.from('clients').select('id,client_name,inn,client_group_id').order('client_name'),db.from('client_groups').select('id,group_name'),db.from('kb_preferences').select('prefs').maybeSingle()])
+ clients=data(a);groups=data(b);let prefs=data(c)?.prefs||{}
+ for(let k of ['views','favorites','recent','fold'])if(k in prefs)S[k]=prefs[k]
+ await load();go();db.auth.onAuthStateChange((e,s)=>{if(!s||s.user.id!==uid)location.replace('../')})
+}
+let prefQueue=Promise.resolve()
+function save(){let {views,favorites,recent,fold}=S;prefQueue=prefQueue.then(async()=>data(await db.from('kb_preferences').upsert({owner:uid,prefs:{views,favorites,recent,fold}}))).catch(e=>msg(e.message))}
+let page='home',dir=-1,tab='live',q='',period='',sort=-1,asc=1,id=20,client='',timer
+const E=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;"),B=(s,a,c='')=>'<button class="'+c+'" onclick="'+E(a)+'">'+s+'</button>',opt=(a,v)=>a.map(x=>'<option '+(x===v?'selected':'')+'>'+E(x)+'</option>').join(''),get=i=>S.docs.find(x=>x.id===i),u=()=>+S.ed,live=x=>x.status==='live',list=()=>S.docs.filter(x=>tab==='live'?live(x):S.ed&&(tab==='draft'?x.status==='draft'||S.drafts[x.id]&&live(x):x.status==='archive')),title=x=>E(x.name||'Без названия'),file=b=>b.file,types=x=>[...new Set(x.blocks.map(b=>b.text!=null?'Текст':E(file(b).split('.').pop().toUpperCase())))].join(' · ')||'Нет файлов'
+function msg(s){toast.textContent=s;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',2600)}
+function go(p='catalog',d=-1,t='live'){if(dirty)return msg('Сохраните изменения перед выходом');page=p;dir=d;tab=t;q=period='';sort=-1;render()}
+function openDoc(i){if(page==="catalog")scrollPos=scrollY;id=i;client='';if(live(get(i))){S.recent[u()]=[i,...S.recent[u()].filter(n=>n!==i)].slice(0,10);save()}page='read';render()}
+function star(i){let a=S.favorites[u()];if(a.includes(i))a.splice(a.indexOf(i),1);else a.push(i);save();render()}
+const fav=i=>B(S.favorites[u()].includes(i)?'★':'☆','star('+i+')','flat star')
+function render(){
+let home=page==='home',cat=page==='catalog'
+app.innerHTML='<header><a href="../">← Главная</a><b class=grow>База знаний</b><span class=brand>ДЖЕМБАЛАНС</span></header>'+('<nav>'+B('Направления','go()',cat&&tab==='live'?'soft':'flat')+B('☆ Избранное',"go('catalog',-1,'fav')",'flat')+B('◷ Недавние',"go('catalog',-1,'recent')",'flat')+(S.ed?B('Черновики · '+S.docs.filter(x=>x.status==='draft'||live(x)&&S.drafts[x.id]).length,"go('catalog',-1,'draft')",'soft')+B('Архив',"go('catalog',-1,'archive')",'flat')+B('+ Инструкция','edit()','primary'):'')+'</nav><div id=area></div>')
+if(home)return
+if(cat)catalog();else if(page==='edit')editor();else read()
+}
+
+function catalog(){
+let root=dir<0&&tab==='live'
+area.innerHTML='<div class=layout>'+(!S.fold&&dir>=0?'<aside>'+B('‹ Свернуть','S.fold=true;save();render()','flat')+dirs.map((s,i)=>B(s,'go("catalog",'+i+',"'+tab+'")',dir===i?'soft':'flat')).join('')+'</aside>':'')+'<section><div class=row>'+(dir>=0&&S.fold?B('☰','S.fold=false;save();render()'):'')+'<h1 class=grow>'+ (dirs[dir]||({live:'Направления',draft:'Черновики',archive:'Архив',fav:'Избранное',recent:'Недавние'})[tab])+'</h1>'+['Карточки','Список','Таблица'].map((s,i)=>B(s,'S.views[u()]='+i+';save();render()',S.views[u()]===i?'primary':'flat')).join('')+'</div><div class=row><input class=grow placeholder="Название, клиент, ИНН, текст или тег" value="'+E(q)+'" oninput="q=this.value;results()"><select onchange="period=this.selectedIndex?this.value:\'\';results()">'+opt(['Любая периодичность',...new Set(S.docs.flatMap(x=>[x.p,...Object.values(x.notes).map(n=>n.p)]).filter(Boolean))],period)+'</select></div>'+(tab==='draft'?'<p class=notice>19 строк из таблицы + отдельный ролик о сканах. Вложения подобраны по названиям. Проверьте клиентов и материалы до публикации.</p>':'')+'<div id=out></div></section></div>'
+if(dir>=0)area.querySelector('section').append(Object.assign(document.createElement('button'),{textContent:'Искать во всей базе',onclick:()=>{dir=-1;tab='live';render()}}))
+results()
+}
+function results(){
+let home=page==='home',a=['fav','recent'].includes(tab)?S[tab==='fav'?'favorites':'recent'][u()].map(get).filter(x=>x&&live(x)):list().map(x=>tab==='draft'?S.drafts[x.id]||x:x)
+if(home&&!q){out.innerHTML='';return}
+if(!home&&dir<0&&tab==='live'&&!q&&!period){out.innerHTML='<br><div class=grid>'+dirs.map((s,i)=>B('<i>'+icons[i]+'</i>'+s+'<small>Инструкций: '+a.filter(x=>x.dirs.includes(i)).length+'</small>','go("catalog",'+i+')','tile')).join('')+'</div>';return}
+a=a.filter(x=>(dir<0||x.dirs.includes(dir))&&(!period||[x.p,...Object.values(x.notes).map(n=>n.p)].includes(period))&&[x.name,x.desc,x.c,x.tags,x.note,...x.dirs.map(i=>dirs[i]),...x.blocks.map(b=>b.text||''),...members(x).map(nameOf),JSON.stringify(x.notes)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+let fields=['name','c','p','date'];if(sort>=0)a.sort((x,y)=>asc*(x[fields[sort]]||'').localeCompare(y[fields[sort]]||'','ru'))
+let m=home?1:S.views[u()]
+let html=a.map(x=>{
+let link=B(title(x),tab==='draft'?'edit('+x.id+')':'openDoc('+x.id+')','flat'),c=E(x.c||'Уточнить клиента'),p=E(x.p||'Срок не задан'),s=live(x)?fav(x.id):'',badge='<span class=chip>'+types(x)+'</span>'
+return m===0?'<div class=box><div class=cover>'+icons[x.dirs[0]]+' '+badge+'</div>'+link+'<p>'+E(x.desc||x.type)+'</p><b>'+c+'</b><div class=row><small class=grow>'+p+'</small>'+s+'</div></div>':m===1?'<div class=line><div class=grow>'+link+'<br><small>'+c+'</small></div>'+badge+'<small>'+p+'</small>'+s+'</div>':'<tr><td>'+link+'</td><td>'+c+'</td><td>'+p+'</td><td>'+E(x.date||'—')+'</td><td>'+badge+s+'</td></tr>'
+}).join('')
+out.innerHTML=!html?'<p class=notice>Ничего не найдено. <button onclick="go()">Сбросить фильтры</button></p>':m===2?'<div class=table><table><tr>'+['Инструкция','Клиенты','Периодичность','Обновлено'].map((s,i)=>'<th>'+B(s+' ↕','asc=sort==='+i+'?-asc:1;sort='+i+';results()','flat')+'</th>').join('')+'<th>Материалы</th></tr>'+html+'</table></div>':'<div class="'+(m?'':'grid')+'">'+html+'</div>'
+}
+
+let current
+const picker=(cs,action)=>'<input placeholder="Клиент или ИНН" oninput="for(let o of this.nextSibling.options)o.hidden=o.value&&!o.text.toLowerCase().includes(this.value.toLowerCase())"><select onchange="'+E(action)+'"><option value="">Выбрать клиента</option>'+cs.map(c=>'<option value="'+E(c.id)+'">'+E(nameOf(c))+'</option>').join('')+'</select>'
+function read(pre=false){
+ const x=current=pre?w:get(id);client=''
+ area.innerHTML='<section><article>'+B(pre?'← В редактор':'← Назад',pre?'render()':'page="catalog";render();scrollTo(0,scrollPos)')+
+ (pre?' Предпросмотр':x.status==='archive'?B('Восстановить','changeState("restore")')+B('Удалить навсегда','changeState("delete")'):fav(id)+(S.ed?B('Редактировать','edit(id)')+B('В архив','changeState("archive")'):''))+
+ '<p>'+x.dirs.map(i=>dirs[i]).join(' · ')+' · '+E(x.date)+'</p><h1>'+title(x)+'</h1><p>'+E(x.desc)+'</p>'+picker(members(x),'client=this.value;details()')+B('Карточка клиента','card()')+B('Показать особенности всех клиентов','details(!expanded)')+'<div id=notesBox></div>'+
+ x.blocks.map((b,i)=>b.text!=null?'<div style="white-space:pre-wrap">'+E(b.text).replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^\- /gm,'• ').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/https?:\/\/[^\s<]+/g,'<a target="_blank" rel="noopener" href="$&">$&</a>')+'</div>':'<div class=box id="asset'+i+'">'+E(b.file)+' · Загрузка…</div>').join('')+
+ '<h3>Связанные инструкции</h3>'+x.links.map(get).filter(y=>y&&live(y)).map(y=>B(title(y),'openDoc('+y.id+')')).join('')+'</article></section>'
+ details();scrollTo(0,0)
+ x.blocks.forEach((b,i)=>{if(b.file)asset(b,document.getElementById('asset'+i),i,x.id)})
+}
+let expanded=false
+function details(all=false){
+ expanded=all
+ notesBox.innerHTML='<p>'+E(current.p||'Срок не указан')+'</p>'+members(current).filter(c=>all||client===c.id).map(c=>{
+ let n=current.notes[c.id]||{}
+ return '<div class=notice>'+E(c.client_name)+' · '+E(n.p||current.p)+'<br>'+E(n.text)+'</div>'
+ }).join('')
+ if(client&&!all&&current.notes[client]?.p)notesBox.firstChild.remove()
+}
+async function card(){
+ if(!client)return msg('Выберите клиента')
+ let key=client,sections=[['Основное','clients','client_name,inn,kpp,ogrn,legal_address','Имя,ИНН,КПП,ОГРН,Адрес'],['Учёт и налоги','client_tax_systems','tax_system,rate_code,custom_rate','Система,Ставка,Другая ставка'],['Банки','client_bank_accounts','bank_name,bik,account_number,correspondent_account','Банк,БИК,Счёт,Корсчёт'],['ЭДО','clients','edo_operator,edo_identifier','Оператор,Идентификатор'],['Контакты','client_contacts','full_name,phone,email','ФИО,Телефон,Почта']]
+ drawer.innerHTML=B('Закрыть','drawer.close()')+' <a target="_blank" rel="noopener" href="clients.html?client='+encodeURIComponent(key)+'">Полная карточка ↗</a>'
+ drawer.showModal()
+ for(let [label,t,cols,names] of sections){
+ let r=await db.from(t).select(cols).eq(t==='clients'?'id':'client_id',key)
+ if(!drawer.open||client!==key)return
+ drawer.insertAdjacentHTML('beforeend','<h3>'+label+'</h3>'+(r.error?'Нет доступа':r.data.map(o=>cols.split(',').map((k,i)=>'<p>'+names.split(',')[i]+': '+(o[k]?B(E(o[k]),'navigator.clipboard.writeText(this.textContent).then(()=>msg("Скопировано"))','soft'):'—')+'</p>').join('')).join('')||'—'))
+ }
+}
+async function asset(b,node,i,k){
+ try{
+ let url
+ if(b.key)url=data(await db.storage.from('kb-assets').createSignedUrl(b.key,3600)).signedUrl
+ else url=data(await db.functions.invoke('kb-media',{body:{id:k,n:b.n}})).url
+ if(!url)throw Error()
+ let src=E(url),v='player'+i
+ node.innerHTML='<b>'+E(b.file)+'</b><br>'+(/\.mp4$/i.test(b.file)?'<video controls controlslist="nodownload" preload="metadata" id="'+v+'" src="'+src+'"></video><br>'+B('−10 с',v+'.currentTime-=10')+B('+10 с',v+'.currentTime+=10')+'<select onchange="'+v+'.playbackRate=parseFloat(this.value)">'+opt(['0.5×','1×','1.5×','2×'],'1×')+'</select>'+(b.marks||'').split('\n').filter(Boolean).map(t=>B(E(t),v+'.currentTime='+(parseInt(t)||0))).join(''):/\.(png|jpe?g|webp)$/i.test(b.file)?'<a target="_blank" rel="noopener" href="'+src+'"><img src="'+src+'"></a>':/\.pdf$/i.test(b.file)?'<iframe width="100%" height="500" src="'+src+'"></iframe>':'')+(b.allow?' <a href="'+src+'" download>Скачать</a>':'')
+ }catch{node.textContent=b.file+' · Не удалось получить файл. Обновите страницу.'}
+}
+
+let pending,queue=Promise.resolve(),dirty=false,serial=0
+function edit(k){
+ if(dirty)return msg('Сначала сохраните изменения')
+ id=k??Date.now()
+ w=structuredClone(S.drafts[id]||get(id)||{id,name:'',dirs:dir<0?[]:[dir],ids:[],groups:[],notes:{},links:[],blocks:[]})
+ page='edit';render()
+}
+function schedule(redraw=false){
+ dirty=true;serial++;clearTimeout(pending)
+ if(redraw)editor()
+ stateLine.textContent='Есть изменения'
+ pending=setTimeout(()=>persist(),800)
+}
+function persist(){
+ clearTimeout(pending)
+ const n=serial,snapshot=structuredClone(w),k=id
+ queue=queue.then(async()=>{
+ try{
+ rev[k]=data(await db.rpc('kb_change',{k,action:'save',payload:snapshot,version:rev[k]||0}))
+ if(n===serial){dirty=false;if(window.stateLine)stateLine.textContent='Сохранено'}
+ snapshot.c=snapshot.all?"Все":members(snapshot).map(c=>c.client_name).join(" / ");S.drafts[k]=snapshot
+ if(!get(k))S.docs.push({...snapshot,status:'draft'});else if(!live(get(k)))Object.assign(get(k),snapshot,{status:'draft'})
+ }catch(e){msg(e.message);if(window.stateLine)stateLine.textContent='Ошибка. Повторите сохранение'}
+ })
+ return queue
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
+async function changeState(action){
+ if(dirty&&action!=="publish")return msg("Сначала сохраните изменения")
+ const k=id
+ if(action==='archive'&&!confirm('Перенести в архив?'))return
+ if(action==='delete'&&!confirm('Удалить инструкцию безвозвратно?'))return
+ if(action==='publish'){
+ if(!w.name.trim()||!w.dirs.length)return msg('Укажите название и направление')
+ if(w.blocks.some(b=>b.file&&!b.allow&&/\.(epf|docx)$/i.test(b.file))&&!confirm('Некоторые файлы нельзя открыть. Продолжить?'))return
+ if(!w.all&&!members(w).length&&!confirm('Опубликовать без привязки к клиентам?'))return
+ if(!rev[k]||dirty)await persist()
+ if(dirty||id!==k)return
+ }
+ try{
+ data(await db.rpc('kb_change',{k,action,payload:action==='publish'?w:{},version:rev[k]}))
+ await load();go('catalog',-1,action==='restore'?'draft':'live')
+ }catch(e){msg(e.message)}
+}
+const field=(label,path,value,multi=false)=>'<label>'+label+(multi?'<textarea oninput="'+E(path+'=this.value;schedule()')+'">'+E(value)+'</textarea>':'<input value="'+E(value)+'" oninput="'+E(path+'=this.value;schedule()')+'">')+'</label>'
+const check=(s,on,code)=>'<label><input type=checkbox '+(on?'checked':'')+' onchange="'+E(code+';schedule(true)')+'">'+E(s)+'</label>'
+function toggle(a,k){if(a.includes(k))a.splice(a.indexOf(k),1);else a.push(k)}
+function addGroup(){
+ let k=groupBox.value;if(!k)return
+ if(mode.value==='live'){if(!w.groups.includes(k))w.groups.push(k)}
+ else w.ids=[...new Set([...w.ids,...clients.filter(c=>c.client_group_id===k).map(c=>c.id)])]
+ schedule(true)
+}
+async function upload(f){
+ if(!f)return
+ let target=w,key=crypto.randomUUID()+'.'+f.name.split('.').pop().toLowerCase()
+ if(!/\.(png|jpg|jpeg|webp|pdf|docx|mp4|epf)$/.test(key))return msg('Формат не поддерживается')
+ msg('Загрузка файла…')
+ let r=await db.storage.from('kb-assets').upload(key,f)
+ if(r.error)return msg(r.error.message)
+ if(target!==w||page!=='edit')return msg('Инструкция закрыта, файл не прикреплён')
+ w.blocks.push({key,file:f.name,allow:!key.endsWith('.mp4')});schedule(true)
+}
+function editor(){
+ area.innerHTML='<section><article><div class=row>'+B('← Черновики','go("catalog",-1,"draft")')+'<span id=stateLine></span>'+B('Сохранить','persist()')+B('Предпросмотр','read(true)')+B('Опубликовать','changeState("publish")','primary')+(rev[id]?B('В архив','changeState("archive")'):'')+'</div>'+
+ field('Название','w.name',w.name)+field('Описание','w.desc',w.desc,true)+dirs.map((s,i)=>check(s,w.dirs.includes(i),'toggle(w.dirs,'+i+')')).join('')+field('Теги','w.tags',w.tags)+field('Периодичность / срок','w.p',w.p)+
+ '<h2>Клиенты</h2>'+E(w.hint?'В таблице: '+w.hint:'')+check('Все клиенты',w.all,'w.all=this.checked')+
+ (w.all?'':picker(clients,'if(this.value&&!w.ids.includes(this.value)){w.ids.push(this.value);schedule(true)}')+
+ w.ids.map((k,i)=>B(E(clients.find(c=>c.id===k)?.client_name||'Недоступен')+' ×','w.ids.splice('+i+',1);schedule(true)')).join('')+
+ '<h3>Связан с…</h3><select id=groupBox onchange="composition.textContent=clients.filter(c=>c.client_group_id===this.value).map(nameOf).join(\', \')"><option value="">Выберите группу</option>'+groups.map(g=>'<option value="'+E(g.id)+'">'+E(g.group_name)+'</option>').join('')+'</select><p id=composition></p><select id=mode><option value=fixed>Фиксированный состав</option><option value=live>Обновлять состав</option></select>'+B('Добавить группу','addGroup()')+w.groups.map((k,i)=>B(E(groups.find(g=>g.id===k)?.group_name)+' ↻ ×','w.groups.splice('+i+',1);schedule(true)')).join(''))+
+ '<h3>Индивидуальные особенности</h3>'+picker(members(w),'if(this.value){w.notes[this.value]??={};schedule(true)}')+
+ members(w).filter(c=>w.notes[c.id]).map(c=>{let p='w.notes['+JSON.stringify(c.id)+']';return '<div class=box>'+E(nameOf(c))+field('Срок',p+'.p',w.notes[c.id].p)+field('Особенности',p+'.text',w.notes[c.id].text,true)+B('Убрать','delete '+p+';schedule(true)')+'</div>'}).join('')+
+ '<h2>Материалы</h2>'+w.blocks.map((b,i)=>{let p='w.blocks['+i+']';return '<div class=box>'+(b.file?E(b.file)+check('Разрешить скачивание',b.allow,p+'.allow=this.checked')+(!b.allow&&/\.(epf|docx)$/i.test(b.file)?'Без скачивания файл недоступен':'')+(/\.mp4$/i.test(b.file)?field('Метки: секунды и название, по одной в строке',p+'.marks',b.marks,true):''):field('Текст · ## Заголовок, **жирный**, - список',p+'.text',b.text,true))+(i?B('↑','w.blocks.splice('+(i-1)+',0,w.blocks.splice('+i+',1)[0]);schedule(true)'):'')+B('Убрать','w.blocks.splice('+i+',1);schedule(true)')+'</div>'}).join('')+B('+ Текст','w.blocks.push({text:""});schedule(true)')+'<input type=file onchange="upload(this.files[0])"><h3>Связанные инструкции</h3>'+S.docs.filter(x=>live(x)&&x.id!==id).map(x=>check(x.name,w.links.includes(x.id),'toggle(w.links,'+x.id+')')).join('')+'</article></section>'
+}
+boot().catch(e=>app.textContent='Ошибка загрузки: '+e.message)
+</script>
