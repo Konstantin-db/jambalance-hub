@@ -299,7 +299,7 @@ const picker=(cs,action)=>'<input placeholder="Клиент или ИНН" oninp
 function read(pre=false){
  const x=current=pre?w:get(id);client=''
  area.innerHTML='<section><article>'+B(pre?'← В редактор':'← Назад',pre?'render()':'page="catalog";render();scrollTo(0,scrollPos)')+
- (pre?' Предпросмотр':x.status==='archive'?B('Восстановить','changeState("restore")')+B('Удалить навсегда','changeState("delete")'):fav(id)+(S.ed?B('Редактировать','edit(id)')+B('В архив','changeState("archive")'):''))+
+ (pre?' Предпросмотр':x.status==='archive'?B('Восстановить','changeState("restore")')+B('Удалить навсегда','changeState("delete")'):fav(id)+(S.ed?B('Редактировать','edit('+x.id+')')+B('В архив','changeState("archive")'):''))+
  '<p>'+x.dirs.map(i=>dirs[i]).join(' · ')+' · '+E(x.date)+'</p><h1>'+title(x)+'</h1><p>'+E(x.desc)+'</p>'+picker(members(x),'client=this.value;details()')+B('Карточка клиента','card()')+B('Показать особенности всех клиентов','details(!expanded)')+'<div id=notesBox></div>'+
  x.blocks.map((b,i)=>b.text!=null?'<div style="white-space:pre-wrap">'+E(b.text).replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^\- /gm,'• ').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/https?:\/\/[^\s<]+/g,'<a target="_blank" rel="noopener" href="$&">$&</a>')+'</div>':'<div class=box id="asset'+i+'">'+E(b.file)+' · Загрузка…</div>').join('')+
  '<h3>Связанные инструкции</h3>'+x.links.map(get).filter(y=>y&&live(y)).map(y=>B(title(y),'openDoc('+y.id+')')).join('')+'</article></section>'
@@ -347,9 +347,10 @@ async function asset(b,node,i,k){
 let pending,queue=Promise.resolve(),dirty=false,serial=0
 function edit(k){
  if(dirty)return msg('Сначала сохраните изменения')
+ if(k!==undefined&&(!Number.isSafeInteger(k)||!get(k)))return msg('Инструкция не найдена. Обновите страницу')
  id=k??Date.now()
  w=structuredClone(S.drafts[id]||get(id)||{id,name:'',dirs:dir<0?[]:[dir],ids:[],groups:[],notes:{},links:[],blocks:[]})
- page='edit';render()
+ page='edit';render();scrollTo(0,0)
 }
 function schedule(redraw=false){
  dirty=true;serial++;clearTimeout(pending)
